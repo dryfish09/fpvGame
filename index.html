@@ -71,6 +71,8 @@
   let baseMaxHp = 100;            // max HP động (tăng sau 50s)
   let dodgeUnlocked = false;      // đã mở khả năng lách vật cản
   let dodgeUnlockFlash = 0;       // hiệu ứng flash khi mở khóa
+  let droneRegenTime = DRONE_REGEN_TIME; // thời gian hồi drone (động)
+
 
 
 
@@ -117,6 +119,9 @@
   const DODGE_UNLOCK_TIME = 60;      // sống 60s -> drone lách vật cản
   const DODGE_PROBE_DIST = 60;       // khoảng dò phía trước
   const DODGE_STEP_ANGLE = Math.PI / 3; // góc lệch tối đa mỗi lần tránh
+  // --- Patch v4 ---
+  const DRONE_REGEN_FAST = 1.0;       // thời gian hồi drone sau 20s
+
 
 
 
@@ -291,6 +296,7 @@
     baseMaxHp = 100;
     dodgeUnlocked = false;
     dodgeUnlockFlash = 0;
+    droneRegenTime = DRONE_REGEN_TIME;
     generateCity();
     updateHUD();
   }
@@ -527,7 +533,7 @@
 
     // Hồi drone
     droneRegen += dt;
-    if (droneRegen >= DRONE_REGEN_TIME) {
+    if (droneRegen >= droneRegenTime) {
       droneRegen = 0;
       if (dronesAvailable < droneMax) dronesAvailable += 1;
     }
@@ -1069,11 +1075,15 @@
         beep(880, 0.25, 'triangle', 0.05);
       }
 
-      // Mốc 20s: mở rộng slot drone
+      // Mốc 20s: mở rộng slot drone + hồi nhanh
       if (!slotsUnlocked && survivedTime >= DRONE_SLOT_UNLOCK_TIME) {
         slotsUnlocked = true;
         droneMax = 8;
         dronesAvailable = Math.min(droneMax, dronesAvailable + 2);
+        // FIX v4: giảm thời gian hồi drone xuống 1s
+        droneRegenTime = DRONE_REGEN_FAST;
+        // Reset tiến trình để hồi drone tiếp theo nhanh
+        droneRegen = Math.min(droneRegen, DRONE_REGEN_FAST);
         beep(520, 0.2, 'triangle', 0.06);
         beep(780, 0.25, 'triangle', 0.06);
         beep(1040, 0.3, 'triangle', 0.06);
@@ -2174,6 +2184,14 @@
       ctx.fillText('+2', x0 + 58, y0 + 16);
     }
 
+    // FIX v4: hiển thị badge "1s" khi đã hồi nhanh
+    if (droneRegenTime < DRONE_REGEN_TIME) {
+      const rp = 0.5 + 0.5 * Math.sin(time * 8);
+      ctx.fillStyle = `rgba(127,217,138,${0.8 + rp * 0.2})`;
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText('1s', x0 + 58, y0 + 28);
+    }
+
     // FIX v3: nếu đã unlock dodge -> hiện badge "LÁCH" màu xanh ngọc
     if (dodgeUnlocked) {
       const dp = 0.5 + 0.5 * Math.sin(time * 6);
@@ -2226,8 +2244,8 @@
       ratio = 1;
       label = 'ĐẦY';
     } else {
-      ratio = Math.min(1, droneRegen / DRONE_REGEN_TIME);
-      const remain = Math.max(0, DRONE_REGEN_TIME - droneRegen);
+      ratio = Math.min(1, droneRegen / droneRegenTime);
+      const remain = Math.max(0, droneRegenTime - droneRegen);
       label = `Hồi: ${remain.toFixed(1)}s`;
     }
 
@@ -2316,6 +2334,7 @@
       <div><span style="color:#ff3d3d">✈ Drone địch</span> — bay thẳng tới căn cứ (từ đợt 3, hiếm gặp)</div>
       <div><span style="color:#ffd54f">✦ Drone vàng</span> — elite: 50% cơ hội, nhanh + nổ rộng</div>
       <div><span style="color:#4fc3f7">⚡ Lách vật cản</span> — mở khóa sau 60s sống sót</div>
+      <div><span style="color:#7fd98a">⏱ Hồi nhanh</span> — sau 20s, hồi drone 1s thay vì 2.2s</div>
     </div>
   `;
 
