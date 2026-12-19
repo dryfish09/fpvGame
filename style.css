@@ -26,12 +26,7 @@
     z-index: 2;
   }
   #hud b { color: #4fc3f7; }
-  #overlay {
-    position: absolute; inset: 0; display: flex; flex-direction: column;
-    justify-content: center; align-items: center; background: rgba(5,10,18,0.92);
-    border-radius: 6px; text-align: center; padding: 16px;
-    z-index: 3; overflow-y: auto;
-  }
+  /* #overlay cũ đã bị thay bởi CSS mới bên dưới */
   #overlay h1 { color: #ff5252; margin: 0 0 6px; font-size: 24px; letter-spacing: 1px; }
   #overlay p { margin: 4px 0; color: #9fb8cc; font-size: 13px; max-width: 640px; }
   #overlay button {
@@ -47,3 +42,173 @@
     text-align: left; display: inline-block;
   }
   .legend span { color: #fff; font-weight: bold; }
+
+  /* ===== OVERLAY (refactor) ===== */
+  #overlay {
+    position: absolute; inset: 0;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    background: linear-gradient(180deg, rgba(5,10,18,0.97) 0%, rgba(8,18,30,0.99) 100%);
+    border-radius: 6px; text-align: center;
+    z-index: 3; overflow: hidden;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+  #overlay.hidden { display: none !important; }
+
+  .ov-tabs {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-shrink: 0;
+    gap: 4px; padding: 10px 12px 0;
+    border-bottom: 1px solid rgba(79,195,247,0.2);
+    width: 100%;
+  }
+  .ov-tab {
+    flex: 1 1 0 !important;
+    min-width: 0;
+    padding: 10px 8px;
+    background: rgba(10,25,40,0.6);
+    border: 1px solid rgba(79,195,247,0.2);
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    color: #7fa8c0; font-size: 13px; font-weight: bold;
+    cursor: pointer; transition: all 0.15s;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ov-tab:hover { background: rgba(20,45,70,0.6); }
+  .ov-tab.active {
+    background: linear-gradient(180deg, #2e7df7, #1b5cc4);
+    color: #fff; border-color: #2e7df7;
+    box-shadow: 0 -2px 12px rgba(46,125,247,0.35);
+  }
+
+  .ov-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 20px 24px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ov-panel { display: none !important; }
+  .ov-panel.active { display: block !important; }
+
+  .ov-panel h1 {
+    color: #4fc3f7; margin: 0 0 6px; font-size: 28px;
+    letter-spacing: 2px; text-transform: uppercase;
+    text-shadow: 0 0 20px rgba(79,195,247,0.6);
+  }
+  .ov-subtitle {
+    color: #6a8aa0; font-size: 12px; margin: 0 0 20px;
+    letter-spacing: 1px; text-transform: uppercase;
+  }
+  .ov-panel p {
+    margin: 8px auto; color: #9fb8cc; font-size: 14px;
+    max-width: 520px; line-height: 1.6;
+  }
+  .ov-panel .ov-highlight { color: #ffd54f; font-weight: bold; }
+
+  .ov-btn {
+    display: inline-block;
+    margin-top: 24px; padding: 14px 40px;
+    font-size: 16px; font-weight: bold; letter-spacing: 1px;
+    background: linear-gradient(180deg, #2e7df7, #1b5cc4);
+    color: #fff; border: none; border-radius: 8px;
+    cursor: pointer;
+    box-shadow: 0 4px 0 #0f3a80, 0 6px 20px rgba(46,125,247,0.4);
+    transition: all 0.1s;
+  }
+  .ov-btn:hover { filter: brightness(1.1); }
+  .ov-btn:active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #0f3a80, 0 3px 10px rgba(46,125,247,0.3);
+  }
+
+  .ov-gameover h1 {
+    color: #ff5252 !important;
+    text-shadow: 0 0 20px rgba(255,82,82,0.6) !important;
+  }
+  .ov-stats {
+    display: flex; justify-content: center; gap: 24px;
+    margin: 16px 0 20px; flex-wrap: wrap;
+  }
+  .ov-stat {
+    background: rgba(10,25,40,0.7);
+    border: 1px solid rgba(79,195,247,0.25);
+    border-radius: 8px; padding: 12px 20px;
+    min-width: 100px;
+  }
+  .ov-stat-label {
+    font-size: 11px; color: #6a8aa0;
+    text-transform: uppercase; letter-spacing: 1px;
+  }
+  .ov-stat-value {
+    font-size: 22px; font-weight: bold; color: #4fc3f7;
+    margin-top: 2px;
+  }
+
+  .ov-encyclopedia {
+    width: 100%; max-width: 680px; margin: 0 auto;
+  }
+  .ov-encyclopedia h1 {
+    color: #ffd54f; font-size: 20px;
+    text-shadow: 0 0 16px rgba(255,213,79,0.5);
+    text-transform: uppercase; letter-spacing: 2px;
+    margin-bottom: 4px;
+  }
+  .ov-ency-subtitle {
+    color: #6a8aa0; font-size: 11px; margin: 0 0 16px;
+    text-transform: uppercase; letter-spacing: 1px;
+  }
+  .ov-ency-section {
+    text-align: left; width: 100%;
+    margin: 0 auto 18px;
+    background: rgba(10,25,40,0.5);
+    border-left: 3px solid #4fc3f7;
+    border-radius: 0 6px 6px 0;
+    padding: 10px 16px;
+    box-sizing: border-box;
+  }
+  .ov-ency-section-title {
+    font-size: 13px; font-weight: bold; color: #4fc3f7;
+    text-transform: uppercase; letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+  .ov-ency-item {
+    display: flex; align-items: flex-start;
+    gap: 10px; margin-bottom: 8px;
+    font-size: 12px; line-height: 1.5;
+  }
+  .ov-ency-dot {
+    flex-shrink: 0; width: 12px; height: 12px;
+    border-radius: 50%; margin-top: 3px;
+  }
+  .ov-ency-text { color: #b8cfe0; text-align: left; flex: 1; }
+  .ov-ency-text b { color: #fff; }
+  .ov-ency-text .dmg { color: #ff7043; font-weight: bold; }
+  .ov-ency-text .good { color: #4caf50; font-weight: bold; }
+  .ov-ency-text .warn { color: #ffd54f; font-weight: bold; }
+  .ov-ency-text .danger { color: #ff5252; font-weight: bold; }
+  .ov-ency-text .special { color: #00ffc8; font-weight: bold; }
+
+  .ov-body::-webkit-scrollbar { width: 8px; }
+  .ov-body::-webkit-scrollbar-track { background: transparent; }
+  .ov-body::-webkit-scrollbar-thumb {
+    background: rgba(79,195,247,0.25); border-radius: 4px;
+  }
+  .ov-body::-webkit-scrollbar-thumb:hover {
+    background: rgba(79,195,247,0.4);
+  }
+
+  @media (max-width: 600px) {
+    .ov-panel h1 { font-size: 22px; }
+    .ov-panel p { font-size: 13px; }
+    .ov-btn { padding: 12px 32px; font-size: 15px; }
+    .ov-ency-section { padding: 8px 12px; }
+    .ov-ency-item { font-size: 11px; }
+    .ov-body { padding: 16px 16px; }
+  }
