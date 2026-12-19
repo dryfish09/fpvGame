@@ -27,15 +27,10 @@
   }
   #hud b { color: #4fc3f7; }
   
-  #overlay h1 { color: #ff5252; margin: 0 0 6px; font-size: 24px; letter-spacing: 1px; }
-  #overlay p { margin: 4px 0; color: #9fb8cc; font-size: 13px; max-width: 640px; }
-  #overlay button {
-    margin-top: 14px; padding: 12px 28px; font-size: 16px; font-weight: bold;
-    background: linear-gradient(180deg,#2e7df7,#1b5cc4); color: #fff;
-    border: none; border-radius: 6px; cursor: pointer;
-    box-shadow: 0 4px 0 #0f3a80;
-  }
-  #overlay button:active { transform: translateY(3px); box-shadow: 0 1px 0 #0f3a80; }
+  /* [removed old overlay css] */
+  /* [removed old overlay css] */
+  /* [removed old overlay css] */
+  /* [removed old overlay css] */
   .hidden { display: none !important; }
   .legend {
     font-size: 11px; color: #7fa; margin-top: 8px; line-height: 1.7;
@@ -43,76 +38,7 @@
   }
   .legend span { color: #fff; font-weight: bold; }
 
-  /* ===== OVERLAY (refactor) ===== */
-  #overlay {
-    position: absolute; inset: 0;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: stretch !important;
-    justify-content: flex-start !important;
-    background: linear-gradient(180deg, rgba(5,10,18,0.97) 0%, rgba(8,18,30,0.99) 100%);
-    border-radius: 6px; text-align: center;
-    z-index: 3; overflow: hidden;
-    padding: 0 !important;
-    gap: 0 !important;
-  }
-  #overlay.hidden { display: none !important; }
-
-  /* overlay CSS old removed */
-
-  .ov-body::-webkit-scrollbar { width: 8px; }
-  .ov-body::-webkit-scrollbar-track { background: transparent; }
-  .ov-body::-webkit-scrollbar-thumb {
-    background: rgba(79,195,247,0.25); border-radius: 4px;
-  }
-  .ov-body::-webkit-scrollbar-thumb:hover {
-    background: rgba(79,195,247,0.4);
-  }
-
-  @media (max-width: 600px) {
-    .ov-panel h1 { font-size: 22px; }
-    .ov-panel p { font-size: 13px; }
-    .ov-btn { padding: 12px 32px; font-size: 15px; }
-    .ov-ency-section { padding: 8px 12px; }
-    .ov-ency-item { font-size: 11px; }
-    .ov-body { padding: 16px 16px; }
-  }
-
-
-/* ===== OVERLAY PRETTY ===== */
-#overlay {
-  position: absolute; inset: 0;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: stretch !important;
-  justify-content: flex-start !important;
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(46,125,247,0.18) 0%, transparent 60%),
-    radial-gradient(ellipse at 50% 100%, rgba(255,82,82,0.10) 0%, transparent 60%),
-    rgba(5,10,18,0.96);
-  border-radius: 6px; text-align: center;
-  z-index: 3; overflow: hidden;
-  padding: 0 !important; gap: 0 !important;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
-#overlay.hidden { display: none !important; }
-#overlay::before {
-  content: "";
-  position: absolute; inset: 0;
-  background-image:
-    linear-gradient(rgba(79,195,247,0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(79,195,247,0.05) 1px, transparent 1px);
-  background-size: 40px 40px;
-  pointer-events: none; z-index: 0;
-}
-#overlay::after {
-  content: "";
-  position: absolute; inset: 0;
-  background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.55) 100%);
-  pointer-events: none; z-index: 1;
-}
-/* overlay CSS old removed */
+  /* [removed old overlay css] */
 .ov-body::-webkit-scrollbar { width: 8px; }
 .ov-body::-webkit-scrollbar-track { background: transparent; }
 .ov-body::-webkit-scrollbar-thumb {
@@ -134,24 +60,27 @@
 }
 
 
-/* ===== OVERLAY PRETTY ===== */
+/* ================= OVERLAY HOME + ENCYCLOPEDIA ================= */
 #overlay {
-  position: absolute; inset: 0;
+  position: absolute !important;
+  inset: 0 !important;
   display: flex !important;
   flex-direction: column !important;
-  align-items: stretch !important;
+  align-items: center !important;
   justify-content: flex-start !important;
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(46,125,247,0.18) 0%, transparent 60%),
+    radial-gradient(ellipse at 50% 0%, rgba(46,125,247,0.20) 0%, transparent 60%),
     radial-gradient(ellipse at 50% 100%, rgba(255,82,82,0.10) 0%, transparent 60%),
-    rgba(5,10,18,0.96);
-  border-radius: 6px; text-align: center;
-  z-index: 3; overflow: hidden;
-  padding: 0 !important; gap: 0 !important;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+    rgba(5,10,18,0.97) !important;
+  border-radius: 6px !important;
+  text-align: center !important;
+  z-index: 3 !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  gap: 0 !important;
 }
 #overlay.hidden { display: none !important; }
+
 #overlay::before {
   content: "";
   position: absolute; inset: 0;
@@ -164,284 +93,291 @@
 #overlay::after {
   content: "";
   position: absolute; inset: 0;
-  background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.55) 100%);
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,0.55) 100%);
   pointer-events: none; z-index: 1;
 }
-/* overlay CSS old removed */
-.ov-body::-webkit-scrollbar { width: 8px; }
-.ov-body::-webkit-scrollbar-track { background: transparent; }
-.ov-body::-webkit-scrollbar-thumb {
-  background: rgba(79,195,247,0.25); border-radius: 4px;
-}
-.ov-body::-webkit-scrollbar-thumb:hover {
-  background: rgba(79,195,247,0.4);
-}
-@media (max-width: 600px) {
-  .ov-panel h1 { font-size: 24px; letter-spacing: 2px; }
-  .ov-panel p { font-size: 12px; }
-  .ov-btn { padding: 14px 40px; font-size: 13px; }
-  .ov-card { padding: 20px 18px; }
-  .ov-ency-section { padding: 10px 12px; }
-  .ov-ency-item { font-size: 11px; }
-  .ov-body { padding: 18px 14px; }
-  .ov-tab { font-size: 10px; letter-spacing: 1px; padding: 10px 6px 11px; }
-  .ov-stat-value { font-size: 22px; }
-}
 
-
-/* ===== OVERLAY PRETTY ===== */
-#overlay {
-  position: absolute; inset: 0;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: stretch !important;
-  justify-content: flex-start !important;
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(46,125,247,0.18) 0%, transparent 60%),
-    radial-gradient(ellipse at 50% 100%, rgba(255,82,82,0.10) 0%, transparent 60%),
-    rgba(5,10,18,0.96);
-  border-radius: 6px; text-align: center;
-  z-index: 3; overflow: hidden;
-  padding: 0 !important; gap: 0 !important;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
-#overlay.hidden { display: none !important; }
-#overlay::before {
-  content: "";
-  position: absolute; inset: 0;
-  background-image:
-    linear-gradient(rgba(79,195,247,0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(79,195,247,0.05) 1px, transparent 1px);
-  background-size: 40px 40px;
-  pointer-events: none; z-index: 0;
-}
-#overlay::after {
-  content: "";
-  position: absolute; inset: 0;
-  background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.55) 100%);
-  pointer-events: none; z-index: 1;
-}
-.ov-tabs {
-  position: relative; z-index: 2;
-  display: flex !important; flex-direction: row !important;
-  flex-shrink: 0; gap: 0; padding: 14px 20px 0;
-  border-bottom: 1px solid rgba(79,195,247,0.18);
-  width: 100%;
-}
-.ov-tab {
-  flex: 1 1 0 !important; min-width: 0;
-  padding: 12px 10px 13px;
-  background: transparent; border: none;
-  border-bottom: 2px solid transparent;
-  color: #6a8aa0; font-size: 12px; font-weight: bold;
-  letter-spacing: 2px; text-transform: uppercase;
-  cursor: pointer; transition: all 0.2s ease;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  position: relative;
-}
-.ov-tab:hover { color: #9fd0ea; background: rgba(79,195,247,0.05); }
-.ov-tab.active {
-  color: #4fc3f7; border-bottom-color: #4fc3f7;
-  text-shadow: 0 0 12px rgba(79,195,247,0.6);
-}
-.ov-tab.active::after {
-  content: "";
-  position: absolute; left: 50%; bottom: -1px; transform: translateX(-50%);
-  width: 60%; height: 2px; background: #4fc3f7;
-  box-shadow: 0 0 12px #4fc3f7, 0 0 24px #4fc3f7;
-  border-radius: 1px;
-}
 .ov-body {
   position: relative; z-index: 2;
-  flex: 1 1 auto; min-height: 0; width: 100%;
-  overflow-y: auto; overflow-x: hidden;
-  padding: 28px 24px;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 26px 20px 36px;
+  box-sizing: border-box;
   -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
-.ov-panel { display: none !important; }
-.ov-panel.active { display: block !important; }
+
 .ov-card {
-  max-width: 560px; margin: 0 auto;
-  padding: 28px 32px;
-  background: rgba(10,20,32,0.7);
-  border: 1px solid rgba(79,195,247,0.15);
-  border-radius: 12px;
-  box-shadow: 0 10px 40px rgba(0,0,0,0.5),
-              inset 0 1px 0 rgba(255,255,255,0.05);
-  position: relative; overflow: hidden;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 26px 26px 24px;
+  background: rgba(10,20,32,0.78);
+  border: 1px solid rgba(79,195,247,0.22);
+  border-radius: 14px;
+  box-shadow:
+    0 12px 44px rgba(0,0,0,0.55),
+    inset 0 1px 0 rgba(255,255,255,0.06);
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 .ov-card::before {
   content: "";
   position: absolute; top: 0; left: 0; right: 0;
   height: 2px;
   background: linear-gradient(90deg, transparent, #4fc3f7, transparent);
-  opacity: 0.7;
+  opacity: 0.85;
 }
-.ov-panel h1 {
-  color: #fff; margin: 0 0 4px;
-  font-size: 32px; letter-spacing: 4px;
-  text-transform: uppercase;
-  text-shadow: 0 0 20px rgba(79,195,247,0.8),
-               0 0 40px rgba(79,195,247,0.4);
-  font-weight: 900;
-  background: linear-gradient(180deg, #e3f2fd 0%, #4fc3f7 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+
+/* Căn giữa tuyệt đối mọi tiêu đề / đoạn văn trong card */
+#overlay h1,
+#overlay h2,
+#overlay p {
+  text-align: center !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
 }
-.ov-subtitle {
-  color: #6a8aa0; font-size: 11px; margin: 0 0 22px;
-  letter-spacing: 3px; text-transform: uppercase;
-  font-weight: 600;
-}
-.ov-panel p {
-  margin: 8px auto; color: #9fb8cc; font-size: 13px;
-  max-width: 460px; line-height: 1.7;
-}
-.ov-panel .ov-highlight {
-  color: #ffd54f; font-weight: bold;
-  text-shadow: 0 0 8px rgba(255,213,79,0.5);
-}
-.ov-btn {
-  display: inline-block;
-  margin-top: 26px; padding: 16px 56px;
-  font-size: 15px; font-weight: bold; letter-spacing: 3px;
-  text-transform: uppercase;
-  background: linear-gradient(180deg, #2e7df7, #1b5cc4);
-  color: #fff; border: none; border-radius: 10px;
-  cursor: pointer;
-  box-shadow: 0 5px 0 #0f3a80,
-              0 8px 24px rgba(46,125,247,0.5),
-              inset 0 1px 0 rgba(255,255,255,0.25);
-  transition: all 0.12s ease;
-  position: relative; overflow: hidden;
-}
-.ov-btn::before {
-  content: "";
-  position: absolute; inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
-  transform: translateX(-100%); transition: transform 0.6s;
-}
-.ov-btn:hover { filter: brightness(1.1); }
-.ov-btn:hover::before { transform: translateX(100%); }
-.ov-btn:active {
-  transform: translateY(3px);
-  box-shadow: 0 2px 0 #0f3a80,
-              0 4px 12px rgba(46,125,247,0.3),
-              inset 0 1px 0 rgba(255,255,255,0.25);
-}
-.ov-gameover h1 {
-  background: linear-gradient(180deg, #fff 0%, #ff5252 100%) !important;
+#overlay h1 {
+  color: #e3f2fd !important;
+  margin: 0 0 6px !important;
+  font-size: 30px !important;
+  font-weight: 900 !important;
+  letter-spacing: 4px !important;
+  text-transform: uppercase !important;
+  line-height: 1.15 !important;
+  background: linear-gradient(180deg, #ffffff 0%, #4fc3f7 100%) !important;
   -webkit-background-clip: text !important;
   -webkit-text-fill-color: transparent !important;
   background-clip: text !important;
+  filter: drop-shadow(0 0 18px rgba(79,195,247,0.65)) !important;
   text-shadow: none !important;
-  filter: drop-shadow(0 0 20px rgba(255,82,82,0.7));
+}
+#overlay p {
+  color: #9fb8cc !important;
+  font-size: 13px !important;
+  line-height: 1.65 !important;
+  max-width: 480px !important;
+  margin-top: 6px !important;
+  margin-bottom: 6px !important;
+}
+
+.ov-subtitle {
+  color: #6a8aa0 !important;
+  font-size: 11px !important;
+  letter-spacing: 3px !important;
+  text-transform: uppercase !important;
+  font-weight: 700 !important;
+  margin: 0 auto 18px !important;
+}
+
+/* Khối TRANG CHỦ */
+.ov-home-box {
+  width: 100%;
+  margin: 0 auto 18px;
+  padding: 14px 14px 18px;
+  border-radius: 12px;
+  background: rgba(15,35,55,0.55);
+  border: 1px solid rgba(79,195,247,0.18);
+  box-sizing: border-box;
+  text-align: center;
+}
+.ov-home-label {
+  display: inline-block;
+  padding: 4px 14px;
+  margin-bottom: 10px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #00ffc8;
+  background: rgba(0,255,200,0.10);
+  border: 1px solid rgba(0,255,200,0.35);
+  border-radius: 999px;
+  text-shadow: 0 0 10px rgba(0,255,200,0.5);
+}
+
+/* Nút bấm */
+.ov-btn {
+  display: inline-block !important;
+  margin: 18px auto 4px !important;
+  padding: 15px 52px !important;
+  font-size: 15px !important;
+  font-weight: 900 !important;
+  letter-spacing: 3px !important;
+  text-transform: uppercase !important;
+  background: linear-gradient(180deg, #2e7df7, #1b5cc4) !important;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 10px !important;
+  cursor: pointer !important;
+  box-shadow:
+    0 5px 0 #0f3a80,
+    0 8px 24px rgba(46,125,247,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.25) !important;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s !important;
+  position: relative !important;
+  overflow: hidden !important;
+}
+.ov-btn:hover { filter: brightness(1.12) !important; }
+.ov-btn:active {
+  transform: translateY(3px) !important;
+  box-shadow:
+    0 2px 0 #0f3a80,
+    0 4px 12px rgba(46,125,247,0.3),
+    inset 0 1px 0 rgba(255,255,255,0.25) !important;
+}
+
+/* Game Over */
+.ov-gameover h1 {
+  background: linear-gradient(180deg, #ffffff 0%, #ff5252 100%) !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  background-clip: text !important;
+  filter: drop-shadow(0 0 20px rgba(255,82,82,0.75)) !important;
 }
 .ov-stats {
-  display: flex; justify-content: center; gap: 16px;
-  margin: 22px 0 24px; flex-wrap: wrap;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 16px !important;
+  margin: 18px auto 16px !important;
+  flex-wrap: wrap !important;
 }
 .ov-stat {
-  background: linear-gradient(180deg, rgba(20,40,60,0.9), rgba(10,25,40,0.9));
-  border: 1px solid rgba(79,195,247,0.3);
-  border-radius: 10px; padding: 14px 28px;
-  min-width: 110px;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.4),
-              inset 0 1px 0 rgba(255,255,255,0.05);
-  position: relative;
-}
-.ov-stat::before {
-  content: "";
-  position: absolute; top: 0; left: 50%; transform: translateX(-50%);
-  width: 40%; height: 1px;
-  background: linear-gradient(90deg, transparent, #4fc3f7, transparent);
+  background: linear-gradient(180deg, rgba(20,40,60,0.92), rgba(10,25,40,0.92)) !important;
+  border: 1px solid rgba(79,195,247,0.3) !important;
+  border-radius: 10px !important;
+  padding: 12px 26px !important;
+  min-width: 110px !important;
+  text-align: center !important;
+  box-shadow:
+    0 4px 16px rgba(0,0,0,0.4),
+    inset 0 1px 0 rgba(255,255,255,0.05) !important;
 }
 .ov-stat-label {
-  font-size: 10px; color: #6a8aa0;
-  text-transform: uppercase; letter-spacing: 2px;
-  font-weight: 600;
+  font-size: 10px !important;
+  color: #6a8aa0 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 2px !important;
+  font-weight: 700 !important;
 }
 .ov-stat-value {
-  font-size: 26px; font-weight: 900; color: #4fc3f7;
-  margin-top: 4px;
-  text-shadow: 0 0 16px rgba(79,195,247,0.6);
-  letter-spacing: 1px;
+  font-size: 25px !important;
+  font-weight: 900 !important;
+  color: #4fc3f7 !important;
+  margin-top: 3px !important;
+  text-shadow: 0 0 16px rgba(79,195,247,0.6) !important;
 }
-.ov-encyclopedia { width: 100%; max-width: 680px; margin: 0 auto; }
+
+/* Bách khoa toàn thư */
+.ov-ency-header {
+  width: 100%;
+  margin: 18px auto 12px;
+  padding-top: 14px;
+  border-top: 1px dashed rgba(79,195,247,0.25);
+  text-align: center;
+}
+.ov-ency-header-title {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd54f;
+  text-shadow: 0 0 16px rgba(255,213,79,0.55);
+}
+.ov-ency-header-sub {
+  font-size: 10px;
+  color: #6a8aa0;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.ov-encyclopedia {
+  width: 100%;
+  margin: 0 auto;
+  text-align: left;
+}
 .ov-encyclopedia h1 {
-  color: #ffd54f; font-size: 22px;
-  text-shadow: 0 0 20px rgba(255,213,79,0.6);
-  text-transform: uppercase; letter-spacing: 3px;
-  margin-bottom: 4px;
-  background: linear-gradient(180deg, #fff 0%, #ffd54f 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  display: none; /* ẩn h1 trùng để dùng header gọn ở trên */
 }
 .ov-ency-subtitle {
-  color: #6a8aa0; font-size: 10px; margin: 0 0 18px;
-  text-transform: uppercase; letter-spacing: 2px;
+  display: none;
 }
+
 .ov-ency-section {
-  text-align: left; width: 100%;
-  margin: 0 auto 14px;
-  background: linear-gradient(90deg, rgba(10,25,40,0.85), rgba(10,25,40,0.5));
+  text-align: left !important;
+  width: 100%;
+  margin: 0 auto 12px !important;
+  background: linear-gradient(90deg, rgba(10,25,40,0.88), rgba(10,25,40,0.52));
   border-left: 3px solid #4fc3f7;
   border-radius: 0 8px 8px 0;
-  padding: 12px 16px;
+  padding: 11px 14px;
   box-sizing: border-box;
-  transition: transform 0.15s;
-}
-.ov-ency-section:hover {
-  transform: translateX(2px);
-  background: linear-gradient(90deg, rgba(20,40,65,0.9), rgba(10,25,40,0.7));
 }
 .ov-ency-section-title {
-  font-size: 12px; font-weight: 900; color: #4fc3f7;
-  text-transform: uppercase; letter-spacing: 2px;
-  margin-bottom: 10px;
-  display: flex; align-items: center; gap: 8px;
-}
-.ov-ency-section-title::before {
-  content: ""; width: 4px; height: 4px;
-  background: #4fc3f7; border-radius: 50%;
-  box-shadow: 0 0 8px #4fc3f7;
+  font-size: 12px;
+  font-weight: 900;
+  color: #4fc3f7;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  margin-bottom: 8px;
+  text-align: left;
 }
 .ov-ency-item {
-  display: flex; align-items: flex-start;
-  gap: 10px; margin-bottom: 9px;
-  font-size: 12px; line-height: 1.6;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  line-height: 1.55;
 }
 .ov-ency-dot {
-  flex-shrink: 0; width: 10px; height: 10px;
-  border-radius: 50%; margin-top: 4px;
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-top: 4px;
   box-shadow: 0 0 8px currentColor;
 }
-.ov-ency-text { color: #b8cfe0; text-align: left; flex: 1; }
+.ov-ency-text {
+  color: #b8cfe0;
+  text-align: left !important;
+  flex: 1;
+  margin: 0 !important;
+  max-width: none !important;
+  font-size: 12px !important;
+}
 .ov-ency-text b { color: #fff; font-weight: 700; }
 .ov-ency-text .dmg { color: #ff7043; font-weight: bold; }
 .ov-ency-text .good { color: #4caf50; font-weight: bold; }
 .ov-ency-text .warn { color: #ffd54f; font-weight: bold; }
 .ov-ency-text .danger { color: #ff5252; font-weight: bold; }
 .ov-ency-text .special { color: #00ffc8; font-weight: bold; }
+
+/* Scrollbar */
 .ov-body::-webkit-scrollbar { width: 8px; }
 .ov-body::-webkit-scrollbar-track { background: transparent; }
 .ov-body::-webkit-scrollbar-thumb {
-  background: rgba(79,195,247,0.25); border-radius: 4px;
+  background: rgba(79,195,247,0.25);
+  border-radius: 4px;
 }
 .ov-body::-webkit-scrollbar-thumb:hover {
-  background: rgba(79,195,247,0.4);
+  background: rgba(79,195,247,0.45);
 }
+
+/* Mobile */
 @media (max-width: 600px) {
-  .ov-panel h1 { font-size: 24px; letter-spacing: 2px; }
-  .ov-panel p { font-size: 12px; }
-  .ov-btn { padding: 14px 40px; font-size: 13px; }
-  .ov-card { padding: 20px 18px; }
-  .ov-ency-section { padding: 10px 12px; }
+  .ov-card { padding: 18px 14px 18px; border-radius: 10px; }
+  #overlay h1 { font-size: 23px !important; letter-spacing: 2px !important; }
+  #overlay p { font-size: 12px !important; }
+  .ov-btn { padding: 13px 36px !important; font-size: 13px !important; }
   .ov-ency-item { font-size: 11px; }
-  .ov-body { padding: 18px 14px; }
-  .ov-tab { font-size: 10px; letter-spacing: 1px; padding: 10px 6px 11px; }
-  .ov-stat-value { font-size: 22px; }
+  .ov-stat-value { font-size: 21px !important; }
+  .ov-body { padding: 14px 10px 24px; }
 }

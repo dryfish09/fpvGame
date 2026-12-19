@@ -1779,13 +1779,16 @@ canvas.addEventListener('touchstart', function(e) {
 
 
 // ============ OVERLAY UI ============
+
+// ============ OVERLAY UI (HOME = ENCYCLOPEDIA) ============
 const overlay = document.getElementById('overlay');
 
 const ENCYCLOPEDIA_HTML =
+  '<div class="ov-ency-header">' +
+    '<div class="ov-ency-header-title">Bách Khoa Toàn Thư</div>' +
+    '<div class="ov-ency-header-sub">Căn Cứ Phòng Thủ · Drone Cảm Tử</div>' +
+  '</div>' +
   '<div class="ov-encyclopedia">' +
-    '<h1>Bách Khoa Toàn Thư</h1>' +
-    '<p class="ov-ency-subtitle">Căn Cứ Phòng Thủ · Drone Cảm Tử</p>' +
-
     '<div class="ov-ency-section">' +
       '<div class="ov-ency-section-title">Lính Địch</div>' +
       '<div class="ov-ency-item">' +
@@ -1884,51 +1887,37 @@ const ENCYCLOPEDIA_HTML =
   '</div>';
 
 function _buildOverlay(title, subtitle, isGameOver) {
-  const statsHtml = isGameOver
-    ? '<div class="ov-stats">' +
+  var html = '<div class="ov-body"><div class="ov-card ' + (isGameOver ? 'ov-gameover' : '') + '">';
+
+  html += '<h1>' + title + '</h1>';
+  html += '<p class="ov-subtitle">' + subtitle + '</p>';
+
+  if (isGameOver) {
+    html +=
+      '<div class="ov-stats">' +
         '<div class="ov-stat"><div class="ov-stat-label">Điểm</div><div class="ov-stat-value">' + S.score + '</div></div>' +
         '<div class="ov-stat"><div class="ov-stat-label">Đợt</div><div class="ov-stat-value">' + S.wave + '</div></div>' +
-      '</div>'
-    : '';
-
-  overlay.innerHTML =
-    '<div class="ov-tabs">' +
-      '<button class="ov-tab active" data-tab="play">' + (isGameOver ? 'Kết Quả' : 'Bắt Đầu') + '</button>' +
-      '<button class="ov-tab" data-tab="ency">Bách Khoa Toàn Thư</button>' +
-    '</div>' +
-    '<div class="ov-body">' +
-      '<div class="ov-panel active" data-panel="play">' +
-        '<div class="ov-card ' + (isGameOver ? 'ov-gameover' : '') + '">' +
-          '<h1>' + title + '</h1>' +
-          '<p class="ov-subtitle">' + subtitle + '</p>' +
-          statsHtml +
-          '<p>Chạm vào màn hình để phóng drone tới vị trí đó.</p>' +
-          '<p><span class="ov-highlight">Vòng đỏ</span> hiển thị bán kính nổ — ngắm chính xác!</p>' +
-          '<p>Hết drone? Chạm vùng trống để mua <span class="ov-highlight">Elite</span> với 10 điểm.</p>' +
-          '<button class="ov-btn" id="startBtn">' + (isGameOver ? 'CHƠI LẠI' : 'BẮT ĐẦU') + '</button>' +
-        '</div>' +
       '</div>' +
-      '<div class="ov-panel" data-panel="ency">' +
-        '<div class="ov-card">' +
-        ENCYCLOPEDIA_HTML +
-        '</div>' +
-      '</div>' +
-    '</div>';
+      '<button class="ov-btn" id="startBtn">CHƠI LẠI</button>';
+  } else {
+    // Start screen: khối TRANG CHỦ chứa nút bắt đầu
+    html +=
+      '<div class="ov-home-box">' +
+        '<div class="ov-home-label">TRANG CHỦ</div>' +
+        '<p>Chạm vào màn hình để phóng drone tới vị trí đó.</p>' +
+        '<p><span class="ov-highlight">Vòng đỏ</span> hiển thị bán kính nổ — ngắm chính xác!</p>' +
+        '<p>Hết drone? Chạm vùng trống để mua <span class="ov-highlight">Elite</span> với 10 điểm.</p>' +
+        '<button class="ov-btn" id="startBtn">BẮT ĐẦU CHƠI</button>' +
+      '</div>';
+  }
 
-  const tabs = overlay.querySelectorAll('.ov-tab');
-  const panels = overlay.querySelectorAll('.ov-panel');
-  tabs.forEach(function(tab) {
-    tab.addEventListener('click', function() {
-      const target = tab.getAttribute('data-tab');
-      tabs.forEach(function(t) { t.classList.remove('active'); });
-      panels.forEach(function(p) { p.classList.remove('active'); });
-      tab.classList.add('active');
-      const panel = overlay.querySelector('[data-panel="' + target + '"]');
-      if (panel) panel.classList.add('active');
-    });
-  });
+  // Bách khoa toàn thư luôn nằm dưới trong cùng card
+  html += ENCYCLOPEDIA_HTML;
+  html += '</div></div>';
 
-  const startBtn = document.getElementById('startBtn');
+  overlay.innerHTML = html;
+
+  var startBtn = document.getElementById('startBtn');
   if (startBtn) startBtn.addEventListener('click', startGame);
 }
 
