@@ -167,6 +167,61 @@
   background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.55) 100%);
   pointer-events: none; z-index: 1;
 }
+/* overlay CSS old removed */
+.ov-body::-webkit-scrollbar { width: 8px; }
+.ov-body::-webkit-scrollbar-track { background: transparent; }
+.ov-body::-webkit-scrollbar-thumb {
+  background: rgba(79,195,247,0.25); border-radius: 4px;
+}
+.ov-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(79,195,247,0.4);
+}
+@media (max-width: 600px) {
+  .ov-panel h1 { font-size: 24px; letter-spacing: 2px; }
+  .ov-panel p { font-size: 12px; }
+  .ov-btn { padding: 14px 40px; font-size: 13px; }
+  .ov-card { padding: 20px 18px; }
+  .ov-ency-section { padding: 10px 12px; }
+  .ov-ency-item { font-size: 11px; }
+  .ov-body { padding: 18px 14px; }
+  .ov-tab { font-size: 10px; letter-spacing: 1px; padding: 10px 6px 11px; }
+  .ov-stat-value { font-size: 22px; }
+}
+
+
+/* ===== OVERLAY PRETTY ===== */
+#overlay {
+  position: absolute; inset: 0;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(46,125,247,0.18) 0%, transparent 60%),
+    radial-gradient(ellipse at 50% 100%, rgba(255,82,82,0.10) 0%, transparent 60%),
+    rgba(5,10,18,0.96);
+  border-radius: 6px; text-align: center;
+  z-index: 3; overflow: hidden;
+  padding: 0 !important; gap: 0 !important;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+#overlay.hidden { display: none !important; }
+#overlay::before {
+  content: "";
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(79,195,247,0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(79,195,247,0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none; z-index: 0;
+}
+#overlay::after {
+  content: "";
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.55) 100%);
+  pointer-events: none; z-index: 1;
+}
 .ov-tabs {
   position: relative; z-index: 2;
   display: flex !important; flex-direction: row !important;
