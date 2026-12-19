@@ -1898,7 +1898,7 @@ function _buildOverlay(title, subtitle, isGameOver) {
     '</div>' +
     '<div class="ov-body">' +
       '<div class="ov-panel active" data-panel="play">' +
-        '<div class="' + (isGameOver ? 'ov-gameover' : '') + '">' +
+        '<div class="ov-card ' + (isGameOver ? 'ov-gameover' : '') + '">' +
           '<h1>' + title + '</h1>' +
           '<p class="ov-subtitle">' + subtitle + '</p>' +
           statsHtml +
@@ -1909,7 +1909,9 @@ function _buildOverlay(title, subtitle, isGameOver) {
         '</div>' +
       '</div>' +
       '<div class="ov-panel" data-panel="ency">' +
+        '<div class="ov-card">' +
         ENCYCLOPEDIA_HTML +
+        '</div>' +
       '</div>' +
     '</div>';
 
