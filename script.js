@@ -1591,6 +1591,19 @@ function drawDronePanel(ctx) {
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 
+
+// ============ FPS COUNTER (stats.js CDN) ============
+let stats = null;
+if (typeof Stats !== 'undefined') {
+  stats = new Stats();
+  stats.showPanel(0);
+  stats.dom.style.position = 'absolute';
+  stats.dom.style.top = '10px';
+  stats.dom.style.right = '10px';
+  stats.dom.style.left = 'auto';
+  stats.dom.style.zIndex = '9999';
+  document.body.appendChild(stats.dom);
+}
 function update(dt) {
   S.time += dt;
   if (S.aimMarker) {
@@ -1700,6 +1713,7 @@ function draw() {
 }
 
 function loop(ts) {
+  if (stats) stats.begin();
   if (!S.lastTime) S.lastTime = ts;
   let dt = (ts - S.lastTime) / 1000;
   S.lastTime = ts;
@@ -1707,6 +1721,8 @@ function loop(ts) {
   if (S.state === 'playing' && !S.paused) update(dt);
   draw();
   requestAnimationFrame(loop);
+
+  if (stats) stats.end();
 }
 
 function getCanvasPos(evt) {
@@ -1789,5 +1805,23 @@ generateCity();
 updateHUD();
 showMenu();
 requestAnimationFrame(loop);
+
+
+// ============ DEV TOOLS (lil-gui CDN, chỉ localhost) ============
+if (typeof lil !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname === '')) {
+  const gui = new lil.GUI({ title: 'Tinh chỉnh game' });
+  gui.add(C, 'SNIPER_STANDOFF_DIST', 100, 400, 10).name('Sniper đứng xa');
+  gui.add(C, 'SNIPER_FIRE_RANGE', 200, 500, 10).name('Tầm bắn sniper');
+  gui.add(C, 'GRUNT_DETECT', 100, 300, 10).name('Tầm grunt');
+  gui.add(C, 'TANK_DETECT', 150, 400, 10).name('Tầm tank');
+  gui.add(C, 'JAMMER_DETECT', 150, 350, 10).name('Tầm jammer');
+  gui.add(C, 'DRONE_EXPLODE_DAMAGE', 20, 200, 5).name('Damage drone');
+  gui.add(C, 'DRONE_EXPLODE_RADIUS', 40, 150, 5).name('Bán kính nổ');
+  gui.add(C, 'ELITE_CHANCE', 0, 1, 0.05).name('Tỉ lệ elite');
+  gui.add(C, 'ED_DRONE_SPAWN_CHANCE', 0, 0.3, 0.01).name('Tỉ lệ drone địch');
+  gui.add(C, 'ED_DRONE_SUICIDE_RANGE', 50, 250, 10).name('Tầm tự sát');
+  gui.add(C, 'DRONE_REGEN_TIME', 0.5, 5, 0.1).name('Hồi drone (s)');
+  gui.add(C, 'FENCE_MAX_HP', 50, 500, 10).name('HP hàng rào');
+}
 
 })();
