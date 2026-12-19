@@ -57,6 +57,12 @@ const DODGE_STEP_ANGLE = Math.PI / 3;
 
 const BULLET_DODGE_LOOKAHEAD = 0.45;
 const BULLET_DODGE_MARGIN = 18;
+const SNIPER_STANDOFF_DIST = 280;
+const SNIPER_FIRE_RANGE = 340;
+const GRUNT_DETECT = 220;
+const TANK_DETECT = 300;
+const SNIPER_DETECT = 340;
+const JAMMER_DETECT = 260;
 
 const C = {
   W, H, CENTER, BASE_RADIUS,
@@ -77,7 +83,9 @@ const C = {
   ELITE_CHANCE, ELITE_SPEED_MULT, ELITE_RADIUS_MULT,
   ELITE_HITS_TO_KILL,
   DODGE_PROBE_DIST, DODGE_STEP_ANGLE,
-  BULLET_DODGE_LOOKAHEAD, BULLET_DODGE_MARGIN
+  BULLET_DODGE_LOOKAHEAD, BULLET_DODGE_MARGIN,
+  SNIPER_STANDOFF_DIST, SNIPER_FIRE_RANGE,
+  GRUNT_DETECT, TANK_DETECT, SNIPER_DETECT, JAMMER_DETECT,
 };
 
 // ============================================================
@@ -409,27 +417,33 @@ function makeEnemy(x, y, type, hpScale) {
     return Object.assign({}, baseE, {
       r: 14, hp: 20 * hpScale, maxHp: 20 * hpScale,
       speed: 30 + Math.random() * 15 + S.wave * 1.5, color: '#ff7043',
-      canShoot: false, shootRange: 0, canFlee: false, isJammer: false, scoreValue: 10
+      canShoot: true, shootRange: C.GRUNT_DETECT,
+      canFlee: false, isJammer: false, scoreValue: 10
     });
   }
   if (type === 'tank') {
     return Object.assign({}, baseE, {
       r: 19, hp: 55 * hpScale, maxHp: 55 * hpScale,
       speed: (28 + S.wave * 1.2) * 0.65, color: '#b07cff',
-      canShoot: true, shootRange: 300, canFlee: false, isJammer: false, scoreValue: 20
+      canShoot: true, shootRange: C.TANK_DETECT,
+      canFlee: false, isJammer: false, scoreValue: 20
     });
   }
   if (type === 'sniper') {
     return Object.assign({}, baseE, {
       r: 11, hp: 14 * hpScale, maxHp: 14 * hpScale,
       speed: (32 + S.wave * 1.8) * 1.35, color: '#ffd54f',
-      canShoot: true, shootRange: 340, canFlee: true, isJammer: false, scoreValue: 15
+      canShoot: true, shootRange: C.SNIPER_FIRE_RANGE,
+      canFlee: false, isJammer: false, scoreValue: 15,
+      standoff: true,
+      standoffDist: C.SNIPER_STANDOFF_DIST
     });
   }
   return Object.assign({}, baseE, {
     r: 15, hp: 26 * hpScale, maxHp: 26 * hpScale,
     speed: (30 + S.wave * 1.4) * 0.85, color: '#4dd0e1',
-    canShoot: false, shootRange: 0, canFlee: true, isJammer: true,
+    canShoot: true, shootRange: C.JAMMER_DETECT,
+    canFlee: false, isJammer: true,
     jamRadius: 170, jamStrength: 150, scoreValue: 15
   });
 }
@@ -461,7 +475,8 @@ function spawnEnemyDrone() {
 }
 
 function enemyShootDrone(e) {
-  if (!e.canShoot || e.shootCooldown > 0 || S.drones.length === 0) return;
+  if (!e.canShoot || e.shootCooldown > 0) return;
+  if (S.drones.length === 0) return;
   let target = null, bestD = e.shootRange;
   for (let i = 0; i < S.drones.length; i++) {
     const d = S.drones[i];
@@ -662,7 +677,10 @@ function updateEnemies(dt) {
       continue;
     }
 
-    if (distToBase > S.base.r + e.r) {
+    if (e.standoff && distToBase <= e.standoffDist) {
+      // Sniper đứng yên, không tiến vào base
+      // Chỉ bắn drone (logic bắn ở dưới)
+    } else if (distToBase > S.base.r + e.r) {
       const tryX = e.x + nx * e.speed * dt;
       const tryY = e.y + ny * e.speed * dt;
       let blockedByFence = false;
