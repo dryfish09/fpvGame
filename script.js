@@ -680,6 +680,8 @@ function updateEnemies(dt) {
     if (e.standoff && distToBase <= e.standoffDist) {
       // Sniper đứng yên, không tiến vào base
       // Chỉ bắn drone (logic bắn ở dưới)
+    } else if (e.standoff && distToBase <= e.standoffDist) {
+      // Sniper đứng yên, không tiến vào base
     } else if (distToBase > S.base.r + e.r) {
       const tryX = e.x + nx * e.speed * dt;
       const tryY = e.y + ny * e.speed * dt;
@@ -802,10 +804,9 @@ function launchDrone(tx, ty) {
 
   let emergency = false;
   if (S.dronesAvailable < 1) {
-    // 🔥 Không có drone sẵn — thử mua bằng điểm
-    if (S.score >= 10) {
+    if (S.score >= C.EMERGENCY_ELITE_COST) {
       emergency = true;
-      S.score -= 10;
+      S.score -= C.EMERGENCY_ELITE_COST;
       updateHUD();
       beep(520, 0.15, 'triangle', 0.06);
       beep(700, 0.2, 'triangle', 0.05);
@@ -821,7 +822,6 @@ function launchDrone(tx, ty) {
   const startX = S.base.x + Math.cos(angle) * (S.base.r + 6);
   const startY = S.base.y + Math.sin(angle) * (S.base.r + 6);
 
-  // 🔥 Emergency luôn là elite; thường thì random elite 50%
   const isElite = emergency || Math.random() < C.ELITE_CHANCE;
   const droneSpeed = isElite ? 260 * C.ELITE_SPEED_MULT : 260;
   const droneExplodeRadius = isElite
@@ -1777,40 +1777,167 @@ canvas.addEventListener('touchstart', function(e) {
   launchDrone(p.x, p.y);
 }, { passive: false });
 
+
+// ============ OVERLAY UI ============
 const overlay = document.getElementById('overlay');
-const LEGEND_HTML =
-  '<div class="legend">' +
-  '<div><span style="color:#ff7043">● Lính thường</span> — không bắn drone</div>' +
-  '<div><span style="color:#b07cff">● Xe tăng</span> — chậm, nhiều máu, BẮN drone</div>' +
-  '<div><span style="color:#ffd54f">● Bắn tỉa</span> — nhanh, BẮN drone, hay bỏ chạy</div>' +
-  '<div><span style="color:#4dd0e1">● Gây nhiễu</span> — làm LỆCH HƯỚNG drone</div>' +
-  '<div><span style="color:#4a5a3a">■ Xe tải</span> — thả 9 lính mỗi 1.5s</div>' +
-  '<div><span style="color:#ff3d3d">✈ Drone địch</span> — đồng quy vu tận, nổ x2 dmg</div>' +
-  '<div><span style="color:#ffd54f">✦ Drone vàng</span> — trâu 2 phát đạn, nổ rộng</div>' +
-  '<div><span style="color:#00ffc8">💨 Né đạn</span> — mở khóa sau 30s (tự né đạn bay)</div>' +
-  '<div><span style="color:#4fc3f7">⚡ Lách vật cản</span> — mở khóa sau 60s</div>' +
+
+const ENCYCLOPEDIA_HTML =
+  '<div class="ov-encyclopedia">' +
+    '<h1>Bách Khoa Toàn Thư</h1>' +
+    '<p class="ov-ency-subtitle">Căn Cứ Phòng Thủ · Drone Cảm Tử</p>' +
+
+    '<div class="ov-ency-section">' +
+      '<div class="ov-ency-section-title">Lính Địch</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#ff7043"></div>' +
+        '<div class="ov-ency-text"><b>Lính thường (Grunt)</b> — chậm. <span class="dmg">BẮN drone tầm ngắn</span> khi lại gần.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#b07cff"></div>' +
+        '<div class="ov-ency-text"><b>Xe tăng (Tank)</b> — chậm, nhiều máu. <span class="dmg">BẮN drone tầm trung</span>.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#ffd54f"></div>' +
+        '<div class="ov-ency-text"><b>Bắn tỉa (Sniper)</b> — nhanh, <span class="warn">đứng yên từ xa</span> ở 280px. <span class="dmg">BẮN drone tầm xa</span>, không tiến vào base.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#4dd0e1"></div>' +
+        '<div class="ov-ency-text"><b>Gây nhiễu (Jammer)</b> — <span class="warn">làm lệch hướng drone</span> trong bán kính 170px. <span class="dmg">BẮN drone</span> khi lại gần.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#4a5a3a; border-radius:2px"></div>' +
+        '<div class="ov-ency-text"><b>Xe tải</b> — thả 9 lính thường mỗi 1.5s. Tiêu diệt ngay khi tới nơi để tránh bị áp đảo.</div>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="ov-ency-section">' +
+      '<div class="ov-ency-section-title">Drone Địch</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#ff3d3d"></div>' +
+        '<div class="ov-ency-text"><b>Drone địch</b> — lao vào base gây <span class="danger">10 sát thương</span>. Nếu gặp drone ta → <span class="danger">đồng quy vu tận</span>, nổ gây <b>x2 sát thương</b> cho kẻ thù xung quanh.</div>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="ov-ency-section">' +
+      '<div class="ov-ency-section-title">Drone Của Ta</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#4fc3f7"></div>' +
+        '<div class="ov-ency-text"><b>Drone thường</b> — nổ bán kính <span class="good">85px</span>, sát thương <span class="good">60</span>. Chết sau 1 phát đạn.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#ffd54f"></div>' +
+        '<div class="ov-ency-text"><b>Drone Elite</b> — 50% cơ hội khi phóng. Nhanh hơn (x1.6), bán kính nổ <span class="good">115px</span>, <span class="good">chịu 2 phát đạn</span> mới chết.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#ff5252"></div>' +
+        '<div class="ov-ency-text"><b>Mua Elite bằng điểm</b> — khi hết drone, chạm vùng trống sẽ tiêu <span class="dmg">10 điểm</span> để phóng Elite.</div>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="ov-ency-section">' +
+      '<div class="ov-ency-section-title">Nâng Cấp Theo Thời Gian</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#7fd98a"></div>' +
+        '<div class="ov-ency-text"><b>10s — Hàng rào 1</b> — HP 200, tự hồi 10/3s sau 1.5s không bị đánh.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#ffd54f"></div>' +
+        '<div class="ov-ency-text"><b>20s — Thêm drone</b> — tăng tối đa từ 6 → 8 drone.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#00ffc8"></div>' +
+        '<div class="ov-ency-text"><b>30s — Né đạn</b> — <span class="special">TẤT CẢ drone (thường + elite) tự né đạn</span> trên đường bay.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#64b5f6"></div>' +
+        '<div class="ov-ency-text"><b>40s — Hàng rào 2</b> — HP 300, lớp bảo vệ ngoài.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#4caf50"></div>' +
+        '<div class="ov-ency-text"><b>50s — Máu căn cứ</b> — tăng tối đa 100 → 120.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#ffd54f"></div>' +
+        '<div class="ov-ency-text"><b>60s — Lách vật cản</b> — drone tự lách obstacle trên đường bay.</div>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="ov-ency-section">' +
+      '<div class="ov-ency-section-title">Mẹo Chơi</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#4fc3f7"></div>' +
+        '<div class="ov-ency-text">Chạm màn hình để phóng drone tới vị trí đó. Vòng đỏ hiện bán kính nổ.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#4fc3f7"></div>' +
+        '<div class="ov-ency-text">Drone hồi 1 con mỗi 2.2s. Đừng phóng lãng phí — chờ đủ tụ lại.</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#4fc3f7"></div>' +
+        '<div class="ov-ency-text">Ưu tiên hạ sniper trước (bắn xa, khó tiếp cận) và xe tải (thả lính liên tục).</div>' +
+      '</div>' +
+      '<div class="ov-ency-item">' +
+        '<div class="ov-ency-dot" style="background:#4fc3f7"></div>' +
+        '<div class="ov-ency-text">Đạn của sniper là màu vàng — dễ nhận biết để né.</div>' +
+      '</div>' +
+    '</div>' +
   '</div>';
 
-function showMenu() {
+function _buildOverlay(title, subtitle, isGameOver) {
+  const statsHtml = isGameOver
+    ? '<div class="ov-stats">' +
+        '<div class="ov-stat"><div class="ov-stat-label">Điểm</div><div class="ov-stat-value">' + S.score + '</div></div>' +
+        '<div class="ov-stat"><div class="ov-stat-label">Đợt</div><div class="ov-stat-value">' + S.wave + '</div></div>' +
+      '</div>'
+    : '';
+
   overlay.innerHTML =
-    '<h1>DRONE CẢM TỬ</h1>' +
-    '<p>Chạm vào màn hình để phóng drone tới vị trí đó.</p>' +
-    '<p>Vòng đỏ hiển thị bán kính nổ — ngắm chính xác!</p>' +
-    LEGEND_HTML +
-    '<button id="startBtn">BẮT ĐẦU</button>';
+    '<div class="ov-tabs">' +
+      '<button class="ov-tab active" data-tab="play">' + (isGameOver ? 'Kết Quả' : 'Bắt Đầu') + '</button>' +
+      '<button class="ov-tab" data-tab="ency">Bách Khoa Toàn Thư</button>' +
+    '</div>' +
+    '<div class="ov-body">' +
+      '<div class="ov-panel active" data-panel="play">' +
+        '<div class="' + (isGameOver ? 'ov-gameover' : '') + '">' +
+          '<h1>' + title + '</h1>' +
+          '<p class="ov-subtitle">' + subtitle + '</p>' +
+          statsHtml +
+          '<p>Chạm vào màn hình để phóng drone tới vị trí đó.</p>' +
+          '<p><span class="ov-highlight">Vòng đỏ</span> hiển thị bán kính nổ — ngắm chính xác!</p>' +
+          '<p>Hết drone? Chạm vùng trống để mua <span class="ov-highlight">Elite</span> với 10 điểm.</p>' +
+          '<button class="ov-btn" id="startBtn">' + (isGameOver ? 'CHƠI LẠI' : 'BẮT ĐẦU') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ov-panel" data-panel="ency">' +
+        ENCYCLOPEDIA_HTML +
+      '</div>' +
+    '</div>';
+
+  const tabs = overlay.querySelectorAll('.ov-tab');
+  const panels = overlay.querySelectorAll('.ov-panel');
+  tabs.forEach(function(tab) {
+    tab.addEventListener('click', function() {
+      const target = tab.getAttribute('data-tab');
+      tabs.forEach(function(t) { t.classList.remove('active'); });
+      panels.forEach(function(p) { p.classList.remove('active'); });
+      tab.classList.add('active');
+      const panel = overlay.querySelector('[data-panel="' + target + '"]');
+      if (panel) panel.classList.add('active');
+    });
+  });
+
+  const startBtn = document.getElementById('startBtn');
+  if (startBtn) startBtn.addEventListener('click', startGame);
+}
+
+function showMenu() {
   overlay.classList.remove('hidden');
-  document.getElementById('startBtn').addEventListener('click', startGame);
+  _buildOverlay('DRONE CẢM TỬ', 'PHÒNG THỦ CĂN CỨ', false);
 }
 
 function showGameOver() {
-  overlay.innerHTML =
-    '<h1>THẤT THỦ</h1>' +
-    '<p>Căn cứ đã bị phá hủy! Điểm: <b style="color:#4fc3f7">' + S.score + '</b></p>' +
-    '<p>Đợt đạt được: <b style="color:#4fc3f7">' + S.wave + '</b></p>' +
-    LEGEND_HTML +
-    '<button id="startBtn">CHƠI LẠI</button>';
   overlay.classList.remove('hidden');
-  document.getElementById('startBtn').addEventListener('click', startGame);
+  _buildOverlay('THẤT THỦ', 'CĂN CỨ ĐÃ BỊ PHÁ HỦY', true);
 }
 
 function startGame() {
