@@ -60,6 +60,12 @@
   let lastTime, time;
   let paused = false;
   let aimMarker = null;
+  let fence = null;          // { hp, maxHp, lastDamageTime, regenTimer }
+  let droneMax = 6;          // động (tăng lên 8 sau 20s)
+  let survivedTime = 0;      // thời gian căn cứ còn sống
+  let fenceUnlocked = false;
+  let slotsUnlocked = false;
+
 
   const BASE_RADIUS = 42;
   const CENTER = { x: W/2, y: H/2 };
@@ -71,6 +77,15 @@
   const DRONE_MAX = 6;
   const DRONE_REGEN_TIME = 2.2;
   const WAVE_DURATION = 12;
+  // --- Cơ chế mới: hàng rào & slot drone theo thời gian ---
+  const FENCE_UNLOCK_TIME = 10;       // sống 10s -> mở hàng rào
+  const DRONE_SLOT_UNLOCK_TIME = 20;  // sống 20s -> +2 slot drone
+  const FENCE_HP_MULT = 2;            // HP hàng rào = 2x base
+  const FENCE_REGEN_INTERVAL = 3;     // hồi máu mỗi 3s khi không bị đánh
+  const FENCE_REGEN_AMOUNT = 10;      // lượng hồi mỗi lần
+  const FENCE_REGEN_IDLE_TIME = 1.5;  // phải idle bao lâu mới hồi
+  const FENCE_MAX_HP = 200;           // = base full HP * 2
+
 
   // Xe tải
   const TRUCK_HP = 120;
@@ -229,6 +244,12 @@
     time = 0;
     paused = false;
     aimMarker = null;
+    // --- state mới ---
+    fence = null;
+    droneMax = 6;
+    survivedTime = 0;
+    fenceUnlocked = false;
+    slotsUnlocked = false;
     generateCity();
     updateHUD();
   }
@@ -416,7 +437,7 @@
     droneRegen += dt;
     if (droneRegen >= DRONE_REGEN_TIME) {
       droneRegen = 0;
-      if (dronesAvailable < DRONE_MAX) dronesAvailable += 1;
+      if (dronesAvailable < droneMax) dronesAvailable += 1;
     }
 
     // Sinh kẻ thù
@@ -554,15 +575,66 @@
       }
 
       // Di chuyển về căn cứ (có tránh vật chắn)
-      if (distToBase > base.r + e.r) {
+      // Hàng rào chặn: nếu còn hàng rào, kẻ thù phải dừng lại tại
+      // vành đai ngoài (bán kính = base.r + 34) và đánh vào hàng rào.
+      const FENCE_RADIUS = base.r + 34;
+      const fenceAlive = fence && fence.hp > 0;
+
+      if (fenceAlive && distToBase <= FENCE_RADIUS + e.r) {
+        // Đánh vào hàng rào
+        const dmg = 22 * dt;
+        fence.hp -= dmg;
+        fence.lastDamageTime = time;
+        if (Math.random() < dt * 8) {
+          // Hạt va chạm trên vành đai hàng rào
+          const ang = Math.atan2(e.y - base.y, e.x - base.x);
+          const rr = FENCE_RADIUS + e.r * 0.5;
+          particles.push({
+            x: base.x + Math.cos(ang) * rr,
+            y: base.y + Math.sin(ang) * rr,
+            vx: Math.cos(ang) * 40 * (Math.random()-0.5),
+            vy: Math.sin(ang) * 40 * (Math.random()-0.5),
+            life: 0.3, maxLife: 0.3,
+            color: '#7fd98a', size: 2
+          });
+        }
+        if (fence.hp <= 0) {
+          fence.hp = 0;
+          // Hàng rào vỡ: hiệu ứng + âm thanh
+          beep(110, 0.4, 'sawtooth', 0.08);
+          for (let i = 0; i < 36; i++) {
+            const a = (i / 36) * Math.PI * 2;
+            particles.push({
+              x: base.x + Math.cos(a) * FENCE_RADIUS,
+              y: base.y + Math.sin(a) * FENCE_RADIUS,
+              vx: Math.cos(a) * 120,
+              vy: Math.sin(a) * 120,
+              life: 0.8, maxLife: 0.8,
+              color: ['#7fd98a','#4fc3f7','#fff'][i % 3],
+              size: 2 + Math.random() * 2
+            });
+          }
+          fence = null;
+        }
+        // Kẻ thù không di chuyển tiếp khi đang đánh hàng rào
+      } else if (distToBase > base.r + e.r) {
         const stepX = nx * e.speed * dt;
         const stepY = ny * e.speed * dt;
         const tryX = e.x + stepX;
         const tryY = e.y + stepY;
 
-        if (!enemyHitsObstacle(tryX, tryY, e.r)) {
+        // Nếu bước đi xuyên qua vành đai hàng rào thì chặn lại
+        let blockedByFence = false;
+        if (fenceAlive) {
+          const tryDist = Math.hypot(tryX - base.x, tryY - base.y);
+          if (tryDist < FENCE_RADIUS + e.r && distToBase >= FENCE_RADIUS + e.r) {
+            blockedByFence = true;
+          }
+        }
+
+        if (!blockedByFence && !enemyHitsObstacle(tryX, tryY, e.r)) {
           e.x = tryX; e.y = tryY;
-        } else {
+        } else if (!blockedByFence) {
           // Thử trượt theo trục X hoặc Y
           if (!enemyHitsObstacle(tryX, e.y, e.r)) {
             e.x = tryX;
@@ -575,7 +647,6 @@
               hitOb.hp -= 25 * dt;
               if (hitOb.hp <= 0) {
                 hitOb.hp = 0;
-                // Hiệu ứng phá
                 for (let i = 0; i < 15; i++) {
                   const a = Math.random() * Math.PI * 2;
                   particles.push({
@@ -750,6 +821,79 @@
     }
     explosions = explosions.filter(ex => ex.life > 0);
 
+    // ----- Cơ chế theo thời gian: hàng rào & slot drone -----
+    if (baseHP > 0) {
+      survivedTime += dt;
+
+      // Mốc 10s: mở hàng rào
+      if (!fenceUnlocked && survivedTime >= FENCE_UNLOCK_TIME) {
+        fenceUnlocked = true;
+        fence = {
+          hp: FENCE_MAX_HP,
+          maxHp: FENCE_MAX_HP,
+          lastDamageTime: -999,
+          regenTimer: FENCE_REGEN_INTERVAL
+        };
+        // Hiệu ứng nổ sáng quanh căn cứ khi mở khóa
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          const r0 = base.r + 30;
+          particles.push({
+            x: base.x + Math.cos(a) * r0,
+            y: base.y + Math.sin(a) * r0,
+            vx: Math.cos(a) * 80,
+            vy: Math.sin(a) * 80,
+            life: 0.6, maxLife: 0.6,
+            color: '#4fc3f7', size: 3
+          });
+        }
+        beep(660, 0.25, 'triangle', 0.06);
+        beep(880, 0.25, 'triangle', 0.05);
+      }
+
+      // Mốc 20s: mở rộng slot drone
+      if (!slotsUnlocked && survivedTime >= DRONE_SLOT_UNLOCK_TIME) {
+        slotsUnlocked = true;
+        droneMax = 8;
+        // Thưởng ngay 2 drone
+        dronesAvailable = Math.min(droneMax, dronesAvailable + 2);
+        beep(520, 0.2, 'triangle', 0.06);
+        beep(780, 0.25, 'triangle', 0.06);
+        beep(1040, 0.3, 'triangle', 0.06);
+      }
+    }
+
+    // ----- Cập nhật hàng rào -----
+    if (fence) {
+      // Hồi máu: chỉ khi không bị tấn công trong FENCE_REGEN_IDLE_TIME giây
+      const idleFor = time - fence.lastDamageTime;
+      if (idleFor >= FENCE_REGEN_IDLE_TIME && fence.hp < fence.maxHp) {
+        fence.regenTimer -= dt;
+        if (fence.regenTimer <= 0) {
+          fence.regenTimer = FENCE_REGEN_INTERVAL;
+          const before = fence.hp;
+          fence.hp = Math.min(fence.maxHp, fence.hp + FENCE_REGEN_AMOUNT);
+          // Hạt hồi máu (xanh lá nhỏ)
+          if (fence.hp > before) {
+            for (let i = 0; i < 6; i++) {
+              const a = Math.random() * Math.PI * 2;
+              const rr = base.r + 28 + Math.random() * 8;
+              particles.push({
+                x: base.x + Math.cos(a) * rr,
+                y: base.y + Math.sin(a) * rr,
+                vx: -Math.cos(a) * 20,
+                vy: -Math.sin(a) * 20,
+                life: 0.5, maxLife: 0.5,
+                color: '#7fd98a', size: 2
+              });
+            }
+          }
+        }
+      } else {
+        fence.regenTimer = FENCE_REGEN_INTERVAL; // reset khi còn bị đánh
+      }
+    }
+
     if (baseHP <= 0) {
       baseHP = 0;
       updateHUD();
@@ -913,6 +1057,7 @@
     ctx.setLineDash([]);
 
     drawAimMarker();
+    drawFence();
     drawBase();
 
     // Vật chắn
@@ -1343,6 +1488,83 @@
     ctx.restore();
   }
 
+  // ----- Vẽ hàng rào (fence) -----
+  function drawFence() {
+    if (!fence || fence.hp <= 0) return;
+
+    const R = base.r + 34;
+    const hpRatio = fence.hp / fence.maxHp;
+
+    // Hàng rào đang bị đánh -> nhấp nháy đỏ
+    const recentlyHit = (time - fence.lastDamageTime) < 0.3;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+    const baseAlpha = 0.28 + pulse * 0.10;
+    const hitAlpha = 0.75 + 0.25 * pulse;
+
+    // Vòng tròn năng lượng
+    ctx.save();
+
+    // Lớp phủ mờ
+    ctx.beginPath();
+    ctx.arc(base.x, base.y, R, 0, Math.PI * 2);
+    ctx.strokeStyle = recentlyHit
+      ? `rgba(255,80,80,${hitAlpha})`
+      : `rgba(127,217,138,${baseAlpha})`;
+    ctx.lineWidth = 6;
+    ctx.shadowColor = recentlyHit ? '#ff5252' : '#7fd98a';
+    ctx.shadowBlur = 12;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Vòng nét đứt bên trong
+    ctx.beginPath();
+    ctx.arc(base.x, base.y, R - 4, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(79,195,247,${0.35 + pulse * 0.15})`;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 8]);
+    ctx.lineDashOffset = -time * 24;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Vạch HP theo cung tròn (phía trên)
+    ctx.beginPath();
+    const startAngle = -Math.PI / 2 - Math.PI * 0.65;
+    const endAngle = -Math.PI / 2 + Math.PI * 0.65;
+    ctx.arc(base.x, base.y, R + 8, startAngle, endAngle);
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    ctx.beginPath();
+    const hpAngle = startAngle + (endAngle - startAngle) * hpRatio;
+    ctx.arc(base.x, base.y, R + 8, startAngle, hpAngle);
+    ctx.strokeStyle = hpRatio > 0.5 ? '#4caf50'
+                    : hpRatio > 0.25 ? '#ffb300' : '#ff5252';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // Hạt khi hàng rào đang hồi máu
+    const idleFor = time - fence.lastDamageTime;
+    if (idleFor >= FENCE_REGEN_IDLE_TIME && fence.hp < fence.maxHp) {
+      const t = time * 2;
+      for (let i = 0; i < 6; i++) {
+        const a = t + i * (Math.PI * 2 / 6);
+        const rr = R - 8 - ((time * 20 + i * 12) % 22);
+        ctx.beginPath();
+        ctx.arc(base.x + Math.cos(a) * rr,
+                base.y + Math.sin(a) * rr, 2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(127,217,138,0.65)';
+        ctx.fill();
+      }
+    }
+
+    // Nhãn nhỏ "+2 SLOT" khi mới mở khóa? Không cần — panel drone đã hiện.
+
+    ctx.restore();
+  }
+
   function drawBase() {
     ctx.beginPath();
     ctx.arc(base.x, base.y, base.r, 0, Math.PI*2);
@@ -1435,6 +1657,7 @@
   }
 
   function drawDronePanel() {
+    // Panel mở rộng theo số slot (6 hoặc 8)
     const x0 = 16, y0 = H - 78;
     const panelW = 190, panelH = 62;
 
@@ -1450,21 +1673,31 @@
     ctx.textAlign = 'left';
     ctx.fillText('DRONE', x0 + 12, y0 + 16);
 
+    // Nếu đã unlock slot (20s), nhãn nhỏ " +2 " màu vàng
+    if (slotsUnlocked) {
+      ctx.fillStyle = '#ffd54f';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText('+2', x0 + 58, y0 + 16);
+    }
+
     const avail = Math.floor(dronesAvailable);
     ctx.fillStyle = '#4fc3f7';
     ctx.font = 'bold 20px sans-serif';
     ctx.fillText(`${avail}`, x0 + 12, y0 + 40);
     ctx.fillStyle = '#5c7f95';
     ctx.font = 'bold 13px sans-serif';
-    ctx.fillText(`/ ${DRONE_MAX}`, x0 + 12 + ctx.measureText(`${avail}`).width + 6, y0 + 40);
+    ctx.fillText(`/ ${droneMax}`, x0 + 12 + ctx.measureText(`${avail}`).width + 6, y0 + 40);
 
-    const dotsX = x0 + 90;
-    const dotsY = y0 + 34;
-    for (let i = 0; i < DRONE_MAX; i++) {
-      const cx = dotsX + (i % 3) * 18;
-      const cy = dotsY + Math.floor(i / 3) * 16;
+    // Chấm tròn: xếp 4 hàng, tối đa 8 slot
+    const dotsX = x0 + 92;
+    const dotsY = y0 + 24;
+    for (let i = 0; i < droneMax; i++) {
+      const col = i % 4;
+      const row = Math.floor(i / 4);
+      const cx = dotsX + col * 16;
+      const cy = dotsY + row * 14;
       ctx.beginPath();
-      ctx.arc(cx, cy, 5.5, 0, Math.PI*2);
+      ctx.arc(cx, cy, 5, 0, Math.PI*2);
       if (i < avail) {
         ctx.fillStyle = '#4fc3f7';
         ctx.shadowColor = '#4fc3f7';
@@ -1487,7 +1720,7 @@
     ctx.fill();
 
     let ratio, label;
-    if (dronesAvailable >= DRONE_MAX) {
+    if (dronesAvailable >= droneMax) {
       ratio = 1;
       label = 'ĐẦY';
     } else {
@@ -1497,12 +1730,12 @@
     }
 
     if (ratio > 0) {
-      ctx.fillStyle = dronesAvailable >= DRONE_MAX ? '#4caf50' : '#4fc3f7';
+      ctx.fillStyle = dronesAvailable >= droneMax ? '#4caf50' : '#4fc3f7';
       roundRect(ctx, barX, barY, barW * ratio, barH, 3);
       ctx.fill();
     }
 
-    ctx.fillStyle = dronesAvailable >= DRONE_MAX ? '#7fd98a' : '#9fd4ea';
+    ctx.fillStyle = dronesAvailable >= droneMax ? '#7fd98a' : '#9fd4ea';
     ctx.font = 'bold 10px sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(label, x0 + panelW - 12, y0 + 44);
