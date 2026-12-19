@@ -799,16 +799,35 @@ function launchDrone(tx, ty) {
   const d = Math.hypot(tx - S.base.x, ty - S.base.y);
   if (d < S.base.r + 10) return;
   S.aimMarker = { x: tx, y: ty, life: 0.8, maxLife: 0.8 };
-  if (S.dronesAvailable < 1) { beep(140, 0.1, 'square', 0.03); return; }
-  S.dronesAvailable -= 1;
+
+  let emergency = false;
+  if (S.dronesAvailable < 1) {
+    // 🔥 Không có drone sẵn — thử mua bằng điểm
+    if (S.score >= 10) {
+      emergency = true;
+      S.score -= 10;
+      updateHUD();
+      beep(520, 0.15, 'triangle', 0.06);
+      beep(700, 0.2, 'triangle', 0.05);
+    } else {
+      beep(140, 0.1, 'square', 0.03);
+      return;
+    }
+  } else {
+    S.dronesAvailable -= 1;
+  }
+
   const angle = Math.atan2(ty - S.base.y, tx - S.base.x);
   const startX = S.base.x + Math.cos(angle) * (S.base.r + 6);
   const startY = S.base.y + Math.sin(angle) * (S.base.r + 6);
-  const isElite = Math.random() < C.ELITE_CHANCE;
+
+  // 🔥 Emergency luôn là elite; thường thì random elite 50%
+  const isElite = emergency || Math.random() < C.ELITE_CHANCE;
   const droneSpeed = isElite ? 260 * C.ELITE_SPEED_MULT : 260;
   const droneExplodeRadius = isElite
     ? C.DRONE_EXPLODE_RADIUS * C.ELITE_RADIUS_MULT
     : C.DRONE_EXPLODE_RADIUS;
+
   S.drones.push({
     x: startX, y: startY, tx: tx, ty: ty,
     vx: Math.cos(angle) * droneSpeed,
@@ -820,7 +839,8 @@ function launchDrone(tx, ty) {
     isElite: isElite, explodeRadius: droneExplodeRadius,
     hp: isElite ? C.ELITE_HITS_TO_KILL : 1,
     maxHp: isElite ? C.ELITE_HITS_TO_KILL : 1,
-    hitFlash: 0
+    hitFlash: 0,
+    emergency: emergency
   });
   beep(isElite ? 300 : 220, 0.12, 'square', 0.04);
   updateHUD();
@@ -1583,6 +1603,16 @@ function drawDronePanel(ctx) {
     roundRect(ctx, barX, barY, barW * ratio, barH, 3);
     ctx.fill();
   }
+
+  // 🔥 Hint: khi hết drone + đủ điểm → mua elite
+  if (S.dronesAvailable < 1) {
+    const canBuy = S.score >= 10;
+    ctx.fillStyle = canBuy ? '#ffd54f' : 'rgba(255,213,79,0.35)';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(canBuy ? '! BAM DE MUA ELITE (10d)' : 'CAN 10 DIEM', x0 + 12, y0 - 6);
+  }
+
 }
 
 // ============================================================
