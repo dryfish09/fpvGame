@@ -1771,7 +1771,8 @@ canvas.addEventListener('mousedown', function(e) {
   launchDrone(p.x, p.y);
 });
 canvas.addEventListener('touchstart', function(e) {
-  e.preventDefault();
+  var ov = document.getElementById('overlay');
+  if (!ov || ov.classList.contains('hidden')) { e.preventDefault(); }
   if (S.state !== 'playing' || S.paused) return;
   const p = getCanvasPos(e);
   launchDrone(p.x, p.y);
@@ -1971,5 +1972,44 @@ if (typeof lil !== 'undefined' && (location.hostname === 'localhost' || location
   gui.add(C, 'DRONE_REGEN_TIME', 0.5, 5, 0.1).name('Hồi drone (s)');
   gui.add(C, 'FENCE_MAX_HP', 50, 500, 10).name('HP hàng rào');
 }
+
+
+// ===== FIX SCROLL TOUCH JS =====
+(function() {
+  // Đảm bảo .ov-body có touch-action pan-y khi overlay hiện
+  function applyTouchScroll() {
+    var ov = document.getElementById('overlay');
+    if (!ov) return;
+    if (ov.classList.contains('hidden')) return;
+    var body = ov.querySelector('.ov-body');
+    if (body) {
+      body.style.touchAction = 'pan-y';
+      body.style.webkitOverflowScrolling = 'touch';
+      body.style.overflowY = 'scroll';
+    }
+  }
+  // Gọi mỗi lần overlay render
+  var _origShowMenu = window.showMenu;
+  if (typeof window.showMenu === 'function') {
+    window.showMenu = function() {
+      _origShowMenu.apply(this, arguments);
+      applyTouchScroll();
+    };
+  }
+  var _origShowGameOver = window.showGameOver;
+  if (typeof window.showGameOver === 'function') {
+    window.showGameOver = function() {
+      _origShowGameOver.apply(this, arguments);
+      applyTouchScroll();
+    };
+  }
+  // MutationObserver để bắt lúc overlay DOM thay đổi
+  var ov = document.getElementById('overlay');
+  if (ov && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(function() {
+      applyTouchScroll();
+    }).observe(ov, { childList: true, subtree: false });
+  }
+})();
 
 })();
