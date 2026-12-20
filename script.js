@@ -54,11 +54,13 @@ const C = {
   ED_DRONE_R: 8,
   ED_DRONE_DAMAGE: 10,
   ED_DRONE_SCORE: 12,
-  ED_DRONE_SPAWN_CHANCE: 0.06,
-  ED_DRONE_WAVE_MIN: 3,
+  ED_DRONE_SPAWN_CHANCE: 0.12,
+  ED_DRONE_WAVE_MIN: 2,
   ED_DRONE_SUICIDE_RANGE: 130,
   ED_DRONE_SUICIDE_MULT: 2,
   ED_DRONE_SUICIDE_BLAST: 70,
+  ED_DRONE_REPAIR_RANGE: 60,
+  ED_DRONE_REPAIR_RATE: 8,
 
   // Lính địch lang thang
   GROUND_BASE_MAX: 4,
@@ -66,18 +68,22 @@ const C = {
   GROUND_SPAWN_INTERVAL: 3.5,
   GROUND_MIN_SPAWN_INTERVAL: 1.2,
 
-  // Công sự (tường)
+  // Công sự của địch (hình tròn, không giới hạn số lượng)
   FORT_BUILD_TIME: 4,
   FORT_MAX_HP: 120,
-  FORT_SIZE: 36,
-  MAX_FORTS: 6,
+  FORT_RADIUS: 18,
   FORT_MIN_BASE_DIST: 140,
+  FORT_BUILD_CHANCE: 0.4,
+  FORT_REPAIR_RATE: 15,        // máu hồi mỗi giây khi lính đang sửa
+  FORT_REPAIR_SEEK_RANGE: 220, // lính tìm công sự hư trong tầm này
+  FORT_REPAIR_STAND_DIST: 6,
 
-  // Tháp súng
+  // Tháp súng (cũng hình tròn)
   TOWER_WAVE_MIN: 2,
   TOWER_CHANCE: 0.35,
   TOWER_MAX_HP: 180,
   TOWER_BUILD_TIME: 6,
+  TOWER_RADIUS: 22,
   TOWER_RANGE: 260,
   TOWER_FIRE_INTERVAL: 1.1,
   TOWER_BULLET_SPEED: 300,
@@ -300,7 +306,7 @@ function generateCity() {
       }
     }
     if (overlapsBuilding) continue;
-    S.obstacles.push({ x: ox, y: oy, w: w, h: h, hp: 100, maxHp: 100, owner: 'map' });
+    S.obstacles.push({ x: ox, y: oy, w: w, h: h, hp: 100, maxHp: 100, owner: 'map', round: false });
   }
 
   S.cityProps = [];
@@ -316,13 +322,17 @@ function generateCity() {
 }
 
 // ============================================================
-// COLLISION
+// VA CHẠM (hỗ trợ cả hình chữ nhật và hình tròn)
 // ============================================================
-function circleRectCollide(cx, cy, cr, r) {
-  const nx = Math.max(r.x, Math.min(cx, r.x + r.w));
-  const ny = Math.max(r.y, Math.min(cy, r.y + r.h));
-  const dx = cx - nx, dy = cy - ny;
-  return dx * dx + dy * dy < cr * cr;
+// Khoảng cách từ điểm (x, y) tới biên của obstacle (0 nếu nằm trong)
+function obstacleDist(ob, x, y) {
+  if (ob.round) {
+    const cx = ob.x + ob.w / 2, cy = ob.y + ob.h / 2;
+    return Math.max(0, Math.hypot(x - cx, y - cy) - ob.w / 2);
+  }
+  const nx = Math.max(ob.x, Math.min(x, ob.x + ob.w));
+  const ny = Math.max(ob.y, Math.min(y, ob.y + ob.h));
+  return Math.hypot(x - nx, y - ny);
 }
 
 // Trả về obstacle đang chặn (hp > 0), hoặc null
@@ -330,17 +340,24 @@ function hitObstacle(x, y, r) {
   for (let i = 0; i < S.obstacles.length; i++) {
     const ob = S.obstacles[i];
     if (ob.hp <= 0) continue;
-    if (circleRectCollide(x, y, r, ob)) return ob;
+    if (obstacleDist(ob, x, y) < r) return ob;
   }
   return null;
 }
 
 function rectOverlapsObstacles(x, y, w, h, margin) {
+  const rcx = x + w / 2, rcy = y + h / 2;
+  const rr = Math.max(w, h) / 2 + margin;
   for (let i = 0; i < S.obstacles.length; i++) {
     const ob = S.obstacles[i];
     if (ob.hp <= 0) continue;
-    if (x < ob.x + ob.w + margin && x + w + margin > ob.x &&
-        y < ob.y + ob.h + margin && y + h + margin > ob.y) return true;
+    if (ob.round) {
+      const cx = ob.x + ob.w / 2, cy = ob.y + ob.h / 2;
+      if (Math.hypot(rcx - cx, rcy - cy) < ob.w / 2 + rr) return true;
+    } else {
+      if (x < ob.x + ob.w + margin && x + w + margin > ob.x &&
+          y < ob.y + ob.h + margin && y + h + margin > ob.y) return true;
+    }
   }
   return false;
 }
@@ -362,7 +379,7 @@ function blockedByFence(e, tryX, tryY) {
 }
 
 // ============================================================
-// EFFECTS
+// HIỆU ỨNG
 // ============================================================
 function addExplosionSmall(x, y, color) {
   for (let i = 0; i < 12; i++) {
@@ -421,9 +438,7 @@ function explode(x, y, radius, damageMult) {
   for (let i = 0; i < S.obstacles.length; i++) {
     const ob = S.obstacles[i];
     if (ob.hp <= 0) continue;
-    const nx = Math.max(ob.x, Math.min(x, ob.x + ob.w));
-    const ny = Math.max(ob.y, Math.min(y, ob.y + ob.h));
-    if (Math.hypot(x - nx, y - ny) < radius) {
+    if (obstacleDist(ob, x, y) < radius) {
       ob.hp -= 25 * damageMult;
       if (ob.hp < 0) ob.hp = 0;
     }
@@ -505,30 +520,22 @@ function pickWanderTarget(e) {
   e.ty = 60;
 }
 
-function countForts() {
-  let n = 0;
-  for (let i = 0; i < S.obstacles.length; i++) {
-    if (S.obstacles[i].owner === 'enemy' && S.obstacles[i].hp > 0) n++;
-  }
-  return n;
-}
-
-// Thử đặt công sự (tường hoặc tháp) ngay trước mặt lính. Trả về true nếu đặt được.
+// Thử đặt công sự hình tròn (tường hoặc tháp) ngay trước mặt lính.
 function tryStartFort(e) {
+  const isTower = S.wave >= C.TOWER_WAVE_MIN && Math.random() < C.TOWER_CHANCE;
+  const r = isTower ? C.TOWER_RADIUS : C.FORT_RADIUS;
   const ang = Math.random() * Math.PI * 2;
-  const dist = C.FORT_SIZE / 2 + e.r + 4;
+  const dist = r + e.r + 4;
   const cx = e.x + Math.cos(ang) * dist;
   const cy = e.y + Math.sin(ang) * dist;
-  const x = cx - C.FORT_SIZE / 2;
-  const y = cy - C.FORT_SIZE / 2;
-  if (x < 10 || y < 10 || x + C.FORT_SIZE > W - 10 || y + C.FORT_SIZE > H - 10) return false;
+  if (cx - r < 10 || cy - r < 10 || cx + r > W - 10 || cy + r > H - 10) return false;
   if (Math.hypot(cx - S.base.x, cy - S.base.y) < C.FORT_MIN_BASE_DIST) return false;
-  if (rectOverlapsObstacles(x, y, C.FORT_SIZE, C.FORT_SIZE, 6)) return false;
+  if (rectOverlapsObstacles(cx - r, cy - r, 2 * r, 2 * r, 6)) return false;
 
-  const isTower = S.wave >= C.TOWER_WAVE_MIN && Math.random() < C.TOWER_CHANCE;
   const buildTime = isTower ? C.TOWER_BUILD_TIME : C.FORT_BUILD_TIME;
   S.obstacles.push({
-    x: x, y: y, w: C.FORT_SIZE, h: C.FORT_SIZE,
+    x: cx - r, y: cy - r, w: 2 * r, h: 2 * r,
+    round: true,
     hp: 1,
     maxHp: isTower ? C.TOWER_MAX_HP : C.FORT_MAX_HP,
     owner: 'enemy',
@@ -598,6 +605,39 @@ function updateTowers(dt) {
   }
 }
 
+// Tìm công sự địch đã hoàn thành nhưng bị hư, gần nhất trong tầm
+function findDamagedFort(x, y, range) {
+  let best = null, bestD = range;
+  for (let i = 0; i < S.obstacles.length; i++) {
+    const ob = S.obstacles[i];
+    if (ob.owner !== 'enemy' || ob.building || ob.hp <= 0 || ob.hp >= ob.maxHp) continue;
+    const d = Math.hypot(ob.x + ob.w / 2 - x, ob.y + ob.h / 2 - y);
+    if (d < bestD) { bestD = d; best = ob; }
+  }
+  return best;
+}
+
+// Lính sửa công sự: đi tới công sự hư gần nhất rồi sửa dần. Trả về true nếu đang bận sửa.
+function repairStep(e, dt) {
+  const f = findDamagedFort(e.x, e.y, C.FORT_REPAIR_SEEK_RANGE);
+  if (!f) return false;
+  const fx = f.x + f.w / 2, fy = f.y + f.h / 2;
+  const d = Math.hypot(fx - e.x, fy - e.y);
+  const stand = f.w / 2 + e.r + C.FORT_REPAIR_STAND_DIST;
+  if (d > stand) {
+    const nx = (fx - e.x) / d, ny = (fy - e.y) / d;
+    const tryX = e.x + nx * e.speed * dt;
+    const tryY = e.y + ny * e.speed * dt;
+    if (!hitObstacle(tryX, tryY, e.r) && !blockedByFence(e, tryX, tryY)) {
+      e.x = tryX;
+      e.y = tryY;
+    }
+    return true;
+  }
+  f.hp = Math.min(f.maxHp, f.hp + C.FORT_REPAIR_RATE * dt);
+  return true;
+}
+
 function updateGround(e, dt) {
   e.shootCooldown -= dt;
   enemyShootDrone(e);
@@ -612,6 +652,9 @@ function updateGround(e, dt) {
     return;
   }
 
+  // Ưu tiên sửa công sự bị hư gần đó
+  if (repairStep(e, dt)) return;
+
   if (e.pauseLeft > 0) {
     e.pauseLeft -= dt;
     return;
@@ -620,7 +663,7 @@ function updateGround(e, dt) {
   const dx = e.tx - e.x, dy = e.ty - e.y;
   const dist = Math.hypot(dx, dy);
   if (dist < 6) {
-    if (countForts() < C.MAX_FORTS && Math.random() < 0.4 && tryStartFort(e)) return;
+    if (Math.random() < C.FORT_BUILD_CHANCE && tryStartFort(e)) return;
     e.pauseLeft = 1 + Math.random() * 2;
     pickWanderTarget(e);
     return;
@@ -749,6 +792,12 @@ function moveEnemyDrone(e, dirX, dirY, speed, dt, rotorRate) {
   for (let k = 0; k < e.trail.length; k++) e.trail[k].life -= dt;
 }
 
+// Drone địch bay ngang công sự hư thì sửa một phần
+function healNearbyFort(e, dt) {
+  const f = findDamagedFort(e.x, e.y, C.ED_DRONE_REPAIR_RANGE);
+  if (f) f.hp = Math.min(f.maxHp, f.hp + C.ED_DRONE_REPAIR_RATE * dt);
+}
+
 function breakFence(which) {
   const R = fenceRadius(which);
   const colors = which === 'fence2' ? ['#64b5f6', '#4fc3f7', '#fff'] : ['#7fd98a', '#4fc3f7', '#fff'];
@@ -828,6 +877,7 @@ function updateEnemyDrone(e, dt) {
     return;
   }
 
+  healNearbyFort(e, dt);
   moveEnemyDrone(e, dx / dist, dy / dist, e.speed, dt, 40);
 }
 
@@ -1552,34 +1602,86 @@ function drawDrone(c, d) {
   c.restore();
 }
 
+// Tháp súng nhìn từ trên: đế tròn, bao cát quanh viền, bệ xoay, hai nòng và đèn đỏ
+function drawTower(c, ob) {
+  const cx = ob.x + ob.w / 2, cy = ob.y + ob.h / 2;
+  const R = ob.w / 2;
+  const ang = Math.atan2(S.base.y - cy, S.base.x - cx);
+
+  // Đế bê tông
+  c.beginPath();
+  c.arc(cx, cy, R, 0, Math.PI * 2);
+  c.fillStyle = '#4a4a4a';
+  c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.6)';
+  c.lineWidth = 2;
+  c.stroke();
+
+  // Bao cát quanh viền
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * Math.PI * 2;
+    c.beginPath();
+    c.arc(cx + Math.cos(a) * R * 0.82, cy + Math.sin(a) * R * 0.82, R * 0.2, 0, Math.PI * 2);
+    c.fillStyle = '#b8945a';
+    c.fill();
+    c.strokeStyle = 'rgba(0,0,0,0.4)';
+    c.lineWidth = 1;
+    c.stroke();
+  }
+
+  // Hai nòng súng hướng về căn cứ
+  c.save();
+  c.translate(cx, cy);
+  c.rotate(ang);
+  c.fillStyle = '#2c2c2c';
+  c.fillRect(0, -R * 0.28, R * 0.95, R * 0.14);
+  c.fillRect(0, R * 0.14, R * 0.95, R * 0.14);
+  c.restore();
+
+  // Bệ xoay
+  c.beginPath();
+  c.arc(cx, cy, R * 0.5, 0, Math.PI * 2);
+  c.fillStyle = '#3e3424';
+  c.fill();
+  c.strokeStyle = '#ff8a65';
+  c.lineWidth = 1.5;
+  c.stroke();
+
+  // Đèn cảnh báo
+  c.beginPath();
+  c.arc(cx, cy, R * 0.18, 0, Math.PI * 2);
+  c.fillStyle = '#ff5252';
+  c.fill();
+}
+
 function drawObstacle(c, ob) {
   if (ob.owner === 'enemy') {
-    const alpha = ob.building ? 0.6 : 1;
     c.save();
-    c.globalAlpha = alpha;
-    c.fillStyle = 'rgba(0,0,0,0.5)';
-    c.fillRect(ob.x + 3, ob.y + 3, ob.w, ob.h);
-    c.fillStyle = '#6b5b3e';
-    c.fillRect(ob.x, ob.y, ob.w, ob.h);
+    c.globalAlpha = ob.building ? 0.6 : 1;
 
     if (ob.kind === 'tower') {
-      const tcx = ob.x + ob.w / 2, tcy = ob.y + ob.h / 2;
+      drawTower(c, ob);
+    } else {
+      const cx = ob.x + ob.w / 2, cy = ob.y + ob.h / 2;
+      const R = ob.w / 2;
       c.beginPath();
-      c.arc(tcx, tcy, ob.w * 0.32, 0, Math.PI * 2);
-      c.fillStyle = '#3e3424';
+      c.arc(cx + 2, cy + 3, R, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(0,0,0,0.5)';
       c.fill();
-      const ang = Math.atan2(S.base.y - tcy, S.base.x - tcx);
-      c.strokeStyle = '#ff8a65';
-      c.lineWidth = 4;
       c.beginPath();
-      c.moveTo(tcx, tcy);
-      c.lineTo(tcx + Math.cos(ang) * ob.w * 0.6, tcy + Math.sin(ang) * ob.w * 0.6);
+      c.arc(cx, cy, R, 0, Math.PI * 2);
+      c.fillStyle = '#6b5b3e';
+      c.fill();
+      c.strokeStyle = 'rgba(0,0,0,0.6)';
+      c.lineWidth = 2;
+      c.stroke();
+      c.beginPath();
+      c.arc(cx, cy, R * 0.55, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(0,0,0,0.35)';
+      c.lineWidth = 1.5;
       c.stroke();
     }
 
-    c.strokeStyle = 'rgba(0,0,0,0.6)';
-    c.lineWidth = 2;
-    c.strokeRect(ob.x, ob.y, ob.w, ob.h);
     const ratio = Math.max(0, ob.hp / ob.maxHp);
     c.fillStyle = 'rgba(0,0,0,0.6)';
     c.fillRect(ob.x, ob.y - 6, ob.w, 3);
@@ -1876,15 +1978,15 @@ const ENCYCLOPEDIA_HTML = `
         <div class="ov-ency-text"><b>Gây nhiễu</b> — <span class="warn">làm lệch hướng drone</span> trong bán kính 170px.</div></div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#90a4ae"></div>
         <div class="ov-ency-text"><b>Xe tuần tra</b> — chạy vòng quanh bản đồ, <span class="dmg">bắn drone</span>, có nhiều máu. Xuất hiện từ đợt 2.</div></div>
-      <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#6b5b3e; border-radius:2px"></div>
-        <div class="ov-ency-text"><b>Công sự</b> — địch tự xây để chặn đường. Có máu, bạn phá bằng drone nổ.</div></div>
-      <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#ff8a65; border-radius:2px"></div>
+      <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#6b5b3e"></div>
+        <div class="ov-ency-text"><b>Công sự</b> — địch xây hình tròn để chặn đường, và sửa khi bị hư. Bạn phá bằng drone nổ.</div></div>
+      <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#ff8a65"></div>
         <div class="ov-ency-text"><b>Tháp súng</b> — công sự có súng, <span class="dmg">bắn drone</span> trong tầm 260px và <span class="dmg">phá hàng rào</span> khi ở gần. Có nhiều máu hơn tường.</div></div>
     </div>
     <div class="ov-ency-section">
       <div class="ov-ency-section-title">Drone Địch</div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#ff3d3d"></div>
-        <div class="ov-ency-text"><b>Drone địch</b> — mối nguy duy nhất cho căn cứ. Bay vào base gây <span class="danger">10 sát thương</span>. Gặp drone của bạn thì <span class="danger">đồng quy vu tận</span>, nổ gây <b>x2 sát thương</b>.</div></div>
+        <div class="ov-ency-text"><b>Drone địch</b> — mối nguy duy nhất cho căn cứ. Bay vào base gây <span class="danger">10 sát thương</span>. Gặp drone của bạn thì <span class="danger">đồng quy vu tận</span>, nổ gây <b>x2 sát thương</b>. Có thể sửa công sự địch khi bay ngang.</div></div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#7fd98a"></div>
         <div class="ov-ency-text">Hàng rào chặn drone địch, mỗi lần chặn sẽ bị trừ máu.</div></div>
     </div>
