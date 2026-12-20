@@ -112,6 +112,23 @@ const C = {
   DODGE_STEP_ANGLE: Math.PI / 3,
   BULLET_DODGE_LOOKAHEAD: 0.45,
   BULLET_DODGE_MARGIN: 18,
+
+  // Trực thăng (mối nguy thứ 2)
+  HELI_WAVE_MIN: 4,
+  HELI_SPAWN_CHANCE: 0.05,
+  HELI_MAX: 1,
+  HELI_HP: 90,
+  HELI_SPEED: 70,
+  HELI_R: 16,
+  HELI_HOVER_DIST: 200,
+  HELI_BASE_DPS: 8,
+  HELI_RANGE: 280,
+  HELI_SCORE: 40,
+
+  // Xe tăng (mối nguy thứ 4)
+  TANK_HP: 130,
+  TANK_FENCE_RANGE: 240,
+  TANK_FENCE_DPS: 20,
 };
 
 const PATROL_ROUTE = [
@@ -484,9 +501,9 @@ function makeEnemy(x, y, type, hpScale) {
   }
   if (type === 'tank') {
     return Object.assign(base, {
-      r: 19, hp: 55 * hpScale, maxHp: 55 * hpScale,
-      speed: (28 + S.wave * 1.2) * 0.65, color: '#b07cff',
-      shootRange: C.TANK_RANGE, scoreValue: 20
+      r: 19, hp: C.TANK_HP * hpScale, maxHp: C.TANK_HP * hpScale,
+      speed: (22 + S.wave * 0.8), color: '#b07cff',
+      shootRange: C.TANK_RANGE, scoreValue: 30
     });
   }
   if (type === 'sniper') {
@@ -638,9 +655,24 @@ function repairStep(e, dt) {
   return true;
 }
 
+function tankShellFence(e, dt) {
+  const dBase = Math.hypot(e.x - S.base.x, e.y - S.base.y);
+  if (S.fence2 && S.fence2.hp > 0 && Math.abs(dBase - fenceRadius('fence2')) < C.TANK_FENCE_RANGE) {
+    S.fence2.hp -= C.TANK_FENCE_DPS * dt;
+    S.fence2.lastDamageTime = S.time;
+    if (S.fence2.hp <= 0) { S.fence2.hp = 0; breakFence('fence2'); }
+  }
+  if (S.fence && S.fence.hp > 0 && Math.abs(dBase - fenceRadius('fence')) < C.TANK_FENCE_RANGE) {
+    S.fence.hp -= C.TANK_FENCE_DPS * dt;
+    S.fence.lastDamageTime = S.time;
+    if (S.fence.hp <= 0) { S.fence.hp = 0; breakFence('fence'); }
+  }
+}
+
 function updateGround(e, dt) {
   e.shootCooldown -= dt;
   enemyShootDrone(e);
+  if (e.type === 'tank') tankShellFence(e, dt);
 
   if (e.state === 'build') {
     e.buildLeft -= dt;
@@ -723,6 +755,68 @@ function updatePatrol(e, dt) {
   } else {
     e.routeIdx = (e.routeIdx + 1) % PATROL_ROUTE.length;
   }
+}
+
+// ============================================================
+// ĐỊCH: TRỰC THĂNG (mối nguy thứ 2)
+// ============================================================
+function spawnHeli() {
+  const side = Math.floor(Math.random() * 4);
+  let x, y;
+  const pad = 30;
+  if (side === 0) { x = Math.random() * W; y = -pad; }
+  else if (side === 1) { x = W + pad; y = Math.random() * H; }
+  else if (side === 2) { x = Math.random() * W; y = H + pad; }
+  else { x = -pad; y = Math.random() * H; }
+
+  const hpScale = 1 + (S.wave - 1) * 0.12;
+  S.enemies.push({
+    x: x, y: y, type: 'heli',
+    isHeli: true,
+    r: C.HELI_R,
+    hp: C.HELI_HP * hpScale, maxHp: C.HELI_HP * hpScale,
+    speed: C.HELI_SPEED,
+    dead: false,
+    canShoot: true,
+    shootRange: C.HELI_RANGE,
+    shootCooldown: 1.5,
+    scoreValue: C.HELI_SCORE,
+    angle: 0,
+    rotorPhase: Math.random() * Math.PI * 2,
+    orbit: Math.atan2(y - CENTER.y, x - CENTER.x),
+    hovering: false
+  });
+  beep(120, 0.3, 'sawtooth', 0.05);
+}
+
+function updateHeli(e, dt) {
+  e.rotorPhase += dt * 50;
+  const dBase = Math.hypot(e.x - S.base.x, e.y - S.base.y);
+  if (!e.hovering && dBase <= C.HELI_HOVER_DIST) e.hovering = true;
+
+  if (!e.hovering) {
+    const dx = S.base.x - e.x, dy = S.base.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    e.x += dx / d * e.speed * dt;
+    e.y += dy / d * e.speed * dt;
+    e.angle = Math.atan2(dy, dx);
+  } else {
+    e.orbit += dt * 0.15;
+    const tx = S.base.x + Math.cos(e.orbit) * C.HELI_HOVER_DIST;
+    const ty = S.base.y + Math.sin(e.orbit) * C.HELI_HOVER_DIST;
+    const dx = tx - e.x, dy = ty - e.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 1) {
+      const step = Math.min(d, e.speed * dt);
+      e.x += dx / d * step;
+      e.y += dy / d * step;
+    }
+    e.angle = Math.atan2(S.base.y - e.y, S.base.x - e.x);
+    S.baseHP -= C.HELI_BASE_DPS * dt;
+    updateHUD();
+  }
+
+  enemyShootDrone(e);
 }
 
 // ============================================================
@@ -889,6 +983,7 @@ function updateEnemies(dt) {
     const e = S.enemies[i];
     if (e.dead) continue;
     if (e.isEnemyDrone) updateEnemyDrone(e, dt);
+    else if (e.isHeli) updateHeli(e, dt);
     else if (e.isPatrol) updatePatrol(e, dt);
     else updateGround(e, dt);
   }
@@ -1102,6 +1197,15 @@ function updateBullets(dt) {
 // SPAWN & WAVE
 // ============================================================
 function spawnEnemy() {
+  let helis = 0;
+  for (let i = 0; i < S.enemies.length; i++) {
+    if (S.enemies[i].isHeli && !S.enemies[i].dead) helis++;
+  }
+  if (S.wave >= C.HELI_WAVE_MIN && helis < C.HELI_MAX && Math.random() < C.HELI_SPAWN_CHANCE) {
+    spawnHeli();
+    return;
+  }
+
   if (S.wave >= C.ED_DRONE_WAVE_MIN && Math.random() < C.ED_DRONE_SPAWN_CHANCE) {
     spawnEnemyDrone();
     return;
@@ -1123,7 +1227,7 @@ function spawnEnemy() {
   let ground = 0;
   for (let i = 0; i < S.enemies.length; i++) {
     const e = S.enemies[i];
-    if (!e.dead && !e.isEnemyDrone && !e.isPatrol) ground++;
+    if (!e.dead && !e.isEnemyDrone && !e.isPatrol && !e.isHeli) ground++;
   }
   const maxGround = Math.min(C.GROUND_MAX_CAP, C.GROUND_BASE_MAX + Math.floor(S.wave / 3));
   if (ground >= maxGround) return;
@@ -1420,8 +1524,47 @@ function drawDodgeIndicator(c) {
   c.restore();
 }
 
+function drawHeli(c, e) {
+  c.save();
+  c.translate(e.x, e.y);
+  c.rotate(e.angle);
+  c.fillStyle = '#37474f';
+  c.fillRect(-22, -2, 14, 4);
+  c.beginPath();
+  c.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2);
+  c.fillStyle = '#546e7a';
+  c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.6)';
+  c.lineWidth = 1.5;
+  c.stroke();
+  c.beginPath();
+  c.ellipse(6, 0, 4, 5, 0, 0, Math.PI * 2);
+  c.fillStyle = '#4dd0e1';
+  c.fill();
+  c.restore();
+
+  c.save();
+  c.translate(e.x, e.y);
+  c.rotate(e.rotorPhase);
+  c.strokeStyle = 'rgba(230,240,245,0.8)';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(-26, 0); c.lineTo(26, 0);
+  c.stroke();
+  c.restore();
+
+  const hpRatio = Math.max(0, e.hp / e.maxHp);
+  if (hpRatio < 1) {
+    c.fillStyle = 'rgba(0,0,0,0.5)';
+    c.fillRect(e.x - 16, e.y - 26, 32, 3);
+    c.fillStyle = '#ff5252';
+    c.fillRect(e.x - 16, e.y - 26, 32 * hpRatio, 3);
+  }
+}
+
 function drawEnemy(c, e) {
   if (e.isEnemyDrone) { drawEnemyDrone(c, e); return; }
+  if (e.isHeli) { drawHeli(c, e); return; }
 
   c.beginPath();
   c.arc(e.x, e.y, e.r, 0, Math.PI * 2);
@@ -1971,13 +2114,15 @@ const ENCYCLOPEDIA_HTML = `
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#ff7043"></div>
         <div class="ov-ency-text"><b>Lính thường</b> — lang thang, xây công sự, <span class="dmg">bắn drone</span> khi lại gần.</div></div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#b07cff"></div>
-        <div class="ov-ency-text"><b>Xe tăng</b> — nhiều máu, <span class="dmg">bắn drone tầm trung</span>.</div></div>
+        <div class="ov-ency-text"><b>Xe tăng</b> — mối nguy thứ 4. Máu cao, <span class="dmg">bắn phá hàng rào</span> khi ở trong tầm 240px, và bắn drone.</div></div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#ffd54f"></div>
         <div class="ov-ency-text"><b>Bắn tỉa</b> — <span class="dmg">bắn drone tầm xa</span>. Đạn màu vàng.</div></div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#4dd0e1"></div>
         <div class="ov-ency-text"><b>Gây nhiễu</b> — <span class="warn">làm lệch hướng drone</span> trong bán kính 170px.</div></div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#90a4ae"></div>
         <div class="ov-ency-text"><b>Xe tuần tra</b> — chạy vòng quanh bản đồ, <span class="dmg">bắn drone</span>, có nhiều máu. Xuất hiện từ đợt 2.</div></div>
+      <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#546e7a"></div>
+        <div class="ov-ency-text"><b>Trực thăng</b> — mối nguy thứ 2. Bay thẳng qua hàng rào và công sự, lượn quanh căn cứ gây <span class="danger">8 sát thương/giây</span>. Bắn drone trong tầm 280px. Xuất hiện từ đợt 4.</div></div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#6b5b3e"></div>
         <div class="ov-ency-text"><b>Công sự</b> — địch xây hình tròn để chặn đường, và sửa khi bị hư. Bạn phá bằng drone nổ.</div></div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#ff8a65"></div>
