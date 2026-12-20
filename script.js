@@ -129,6 +129,23 @@ const C = {
   TANK_HP: 130,
   TANK_FENCE_RANGE: 240,
   TANK_FENCE_DPS: 20,
+
+  // Hồi máu căn cứ
+  BASE_REGEN_INTERVAL: 2,
+  BASE_REGEN_AMOUNT: 2,
+
+  // Xây lại hàng rào
+  FENCE_REBUILD_TIME: 5,
+  FENCE_REBUILD_COST: 5,
+
+  // Tăng tốc drone thường
+  SPEED_UPGRADE_NEED: 300,
+  SPEED_UPGRADE_COST: 200,
+  SPEED_UPGRADE_MULT: 1.25,
+  SPEED_BTN_X: 258,
+  SPEED_BTN_Y: 562,
+  SPEED_BTN_W: 170,
+  SPEED_BTN_H: 38,
 };
 
 const PATROL_ROUTE = [
@@ -210,6 +227,10 @@ function initState() {
   S.dodgeUnlockFlash = 0;
   S.bulletDodgeUnlocked = false;
   S.bulletDodgeFlash = 0;
+  S.speedLevel = 0;
+  S.baseRegenT = 0;
+  S.fenceDownT = 0;
+  S.fence2DownT = 0;
 }
 
 function hurtBase(amount, source) {
@@ -622,11 +643,13 @@ function updateTowers(dt) {
     const dTower = Math.hypot(cx - S.base.x, cy - S.base.y);
     if (S.fence && S.fence.hp > 0 && fenceContact(dTower, fenceRadius('fence'), ob.w / 2)) {
       S.fence.hp -= C.TOWER_FENCE_DPS * dt;
+      logFenceHit('fence', C.TOWER_FENCE_DPS * dt, 'tháp súng');
       S.fence.lastDamageTime = S.time;
       if (S.fence.hp <= 0) { S.fence.hp = 0; breakFence('fence'); }
     }
     if (S.fence2 && S.fence2.hp > 0 && fenceContact(dTower, fenceRadius('fence2'), ob.w / 2)) {
       S.fence2.hp -= C.TOWER_FENCE_DPS * dt;
+      logFenceHit('fence2', C.TOWER_FENCE_DPS * dt, 'tháp súng');
       S.fence2.lastDamageTime = S.time;
       if (S.fence2.hp <= 0) { S.fence2.hp = 0; breakFence('fence2'); }
     }
@@ -671,15 +694,27 @@ function fenceContact(dist, fenceR, r) {
   return Math.abs(dist - fenceR) < r + 26;
 }
 
+// Ghi nhận và hiển thị ai đang đánh hàng rào
+function logFenceHit(which, amount, source) {
+  if (amount <= 0) return;
+  if (!S.dbgFence) S.dbgFence = {};
+  const key = source + ' → ' + (which === 'fence2' ? 'hàng rào 2' : 'hàng rào 1');
+  S.dbgFence[key] = (S.dbgFence[key] || 0) + amount;
+  S.dbgMsg = 'RÀO BỊ ĐÁNH: ' + key + ' | tổng: ' + Math.round(S.dbgFence[key]);
+  S.dbgMsgT = 4;
+}
+
 function tankShellFence(e, dt) {
   const dBase = Math.hypot(e.x - S.base.x, e.y - S.base.y);
   if (S.fence2 && S.fence2.hp > 0 && fenceContact(dBase, fenceRadius('fence2'), e.r)) {
     S.fence2.hp -= C.TANK_FENCE_DPS * dt;
+    logFenceHit('fence2', C.TANK_FENCE_DPS * dt, 'xe tăng');
     S.fence2.lastDamageTime = S.time;
     if (S.fence2.hp <= 0) { S.fence2.hp = 0; breakFence('fence2'); }
   }
   if (S.fence && S.fence.hp > 0 && fenceContact(dBase, fenceRadius('fence'), e.r)) {
     S.fence.hp -= C.TANK_FENCE_DPS * dt;
+    logFenceHit('fence', C.TANK_FENCE_DPS * dt, 'xe tăng');
     S.fence.lastDamageTime = S.time;
     if (S.fence.hp <= 0) { S.fence.hp = 0; breakFence('fence'); }
   }
@@ -920,6 +955,7 @@ function breakFence(which) {
 function absorbEnemyDrone(e, which) {
   const f = which === 'fence2' ? S.fence2 : S.fence;
   f.hp -= C.FENCE_DRONE_DAMAGE;
+  logFenceHit(which, C.FENCE_DRONE_DAMAGE, 'drone địch');
   f.lastDamageTime = S.time;
   addExplosionSmall(e.x, e.y, '#7fd98a');
   beep(200, 0.1, 'square', 0.04);
@@ -1010,6 +1046,7 @@ function updateEnemies(dt) {
 // ============================================================
 function launchDrone(tx, ty) {
   if (S.state !== 'playing' || S.paused) return;
+  if (tryBuySpeed(tx, ty)) return;
   const dToBase = Math.hypot(tx - S.base.x, ty - S.base.y);
   if (dToBase < S.base.r + 10) return;
 
@@ -1036,7 +1073,7 @@ function launchDrone(tx, ty) {
   const startY = S.base.y + Math.sin(angle) * (S.base.r + 6);
 
   const isElite = emergency || Math.random() < C.ELITE_CHANCE;
-  const speed = isElite ? C.PLAYER_DRONE_SPEED * C.ELITE_SPEED_MULT : C.PLAYER_DRONE_SPEED;
+  const speed = isElite ? C.PLAYER_DRONE_SPEED * C.ELITE_SPEED_MULT : C.PLAYER_DRONE_SPEED * Math.pow(C.SPEED_UPGRADE_MULT, S.speedLevel || 0);
   const explodeRadius = isElite
     ? C.DRONE_EXPLODE_RADIUS * C.ELITE_RADIUS_MULT
     : C.DRONE_EXPLODE_RADIUS;
@@ -1195,6 +1232,7 @@ function updateBullets(dt) {
         b.life = 0;
         if (d.hp <= 0) {
           d.dead = true;
+          explode(d.x, d.y, d.explodeRadius, 1);
           addExplosionSmall(d.x, d.y, '#4fc3f7');
           beep(120, 0.15, 'sawtooth', 0.04);
         } else {
@@ -1368,6 +1406,91 @@ function updateFenceRegen(dt) {
 // ============================================================
 let canvas = null;
 let ctx = null;
+
+// Căn cứ tự hồi máu
+function updateBaseRegen(dt) {
+  if (S.baseHP <= 0 || S.baseHP >= S.baseMaxHp) {
+    S.baseRegenT = 0;
+    return;
+  }
+  S.baseRegenT = (S.baseRegenT || 0) + dt;
+  if (S.baseRegenT >= C.BASE_REGEN_INTERVAL) {
+    S.baseRegenT = 0;
+    S.baseHP = Math.min(S.baseMaxHp, S.baseHP + C.BASE_REGEN_AMOUNT);
+    updateHUD();
+  }
+}
+
+// Hàng rào bị phá sẽ xây lại sau FENCE_REBUILD_TIME giây, tốn FENCE_REBUILD_COST điểm.
+// Nếu chưa đủ điểm thì chờ cho đến khi đủ.
+function updateFenceRebuild(dt) {
+  if (S.fenceUnlocked && !S.fence) {
+    S.fenceDownT = (S.fenceDownT || 0) + dt;
+    if (S.fenceDownT >= C.FENCE_REBUILD_TIME && S.score >= C.FENCE_REBUILD_COST) {
+      S.score -= C.FENCE_REBUILD_COST;
+      S.fence = {
+        hp: C.FENCE_MAX_HP, maxHp: C.FENCE_MAX_HP,
+        lastDamageTime: -999, regenTimer: C.FENCE_REGEN_INTERVAL
+      };
+      S.fenceDownT = 0;
+      updateHUD();
+      beep(660, 0.2, 'triangle', 0.06);
+    }
+  } else {
+    S.fenceDownT = 0;
+  }
+
+  if (S.fence2Unlocked && !S.fence2) {
+    S.fence2DownT = (S.fence2DownT || 0) + dt;
+    if (S.fence2DownT >= C.FENCE_REBUILD_TIME && S.score >= C.FENCE_REBUILD_COST) {
+      S.score -= C.FENCE_REBUILD_COST;
+      S.fence2 = {
+        hp: C.FENCE_MAX_HP * C.FENCE2_HP_MULT, maxHp: C.FENCE_MAX_HP * C.FENCE2_HP_MULT,
+        lastDamageTime: -999, regenTimer: C.FENCE_REGEN_INTERVAL
+      };
+      S.fence2DownT = 0;
+      updateHUD();
+      beep(600, 0.2, 'triangle', 0.06);
+    }
+  } else {
+    S.fence2DownT = 0;
+  }
+}
+
+// Bấm nút tăng tốc. Trả về true nếu cú chạm nằm trên nút (để không phóng drone).
+function tryBuySpeed(x, y) {
+  const b = { x: C.SPEED_BTN_X, y: C.SPEED_BTN_Y, w: C.SPEED_BTN_W, h: C.SPEED_BTN_H };
+  if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) return false;
+  if (S.score >= C.SPEED_UPGRADE_NEED) {
+    S.score -= C.SPEED_UPGRADE_COST;
+    S.speedLevel = (S.speedLevel || 0) + 1;
+    updateHUD();
+    beep(900, 0.15, 'triangle', 0.06);
+  } else {
+    beep(140, 0.1, 'square', 0.03);
+  }
+  return true;
+}
+
+function drawSpeedButton(c) {
+  const b = { x: C.SPEED_BTN_X, y: C.SPEED_BTN_Y, w: C.SPEED_BTN_W, h: C.SPEED_BTN_H };
+  const can = S.score >= C.SPEED_UPGRADE_NEED;
+  const lv = S.speedLevel || 0;
+  c.save();
+  c.fillStyle = can ? 'rgba(255,213,79,0.18)' : 'rgba(8,18,28,0.72)';
+  c.strokeStyle = can ? '#ffd54f' : 'rgba(127,168,192,0.4)';
+  c.lineWidth = 1.5;
+  roundRect(c, b.x, b.y, b.w, b.h, 8);
+  c.fill();
+  c.stroke();
+  c.textAlign = 'left';
+  c.fillStyle = can ? '#ffd54f' : '#7fa8c0';
+  c.font = 'bold 11px sans-serif';
+  c.fillText('TĂNG TỐC DRONE (Lv ' + lv + ')', b.x + 10, b.y + 15);
+  c.font = 'bold 10px sans-serif';
+  c.fillText(can ? 'Bấm: -' + C.SPEED_UPGRADE_COST + ' điểm' : 'Cần ' + C.SPEED_UPGRADE_NEED + ' điểm', b.x + 10, b.y + 29);
+  c.restore();
+}
 
 function roundRect(c, x, y, w, h, r) {
   c.beginPath();
@@ -2033,6 +2156,7 @@ function draw() {
     ctx.fill();
   }
 
+  drawSpeedButton(ctx);
   drawDronePanel(ctx);
 
   if (S.bulletDodgeFlash > 0) {
@@ -2101,6 +2225,8 @@ function update(dt) {
 
   updateSurvivalUpgrades(dt);
   updateFenceRegen(dt);
+  updateFenceRebuild(dt);
+  updateBaseRegen(dt);
 
   if (S.baseHP <= 0) {
     S.baseHP = 0;
@@ -2308,7 +2434,8 @@ function buildSnapshot() {
       survivedTime: S.survivedTime, fence: S.fence, fence2: S.fence2,
       fenceUnlocked: S.fenceUnlocked, fence2Unlocked: S.fence2Unlocked,
       slotsUnlocked: S.slotsUnlocked, dodgeUnlocked: S.dodgeUnlocked,
-      bulletDodgeUnlocked: S.bulletDodgeUnlocked
+      bulletDodgeUnlocked: S.bulletDodgeUnlocked,
+      speedLevel: S.speedLevel || 0
     }
   };
 }
