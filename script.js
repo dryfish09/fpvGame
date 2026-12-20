@@ -705,6 +705,12 @@ function logFenceHit(which, amount, source) {
 }
 
 function tankShellFence(e, dt) {
+  if (!S.dbgTankT || S.time - S.dbgTankT > 2) {
+    S.dbgTankT = S.time;
+    S.dbgMsg = 'XE TĂNG ở (' + Math.round(e.x) + ', ' + Math.round(e.y) +
+      ') | cách tâm ' + Math.round(Math.hypot(e.x - S.base.x, e.y - S.base.y)) + 'px';
+    S.dbgMsgT = 3;
+  }
   const dBase = Math.hypot(e.x - S.base.x, e.y - S.base.y);
   if (S.fence2 && S.fence2.hp > 0 && fenceContact(dBase, fenceRadius('fence2'), e.r)) {
     S.fence2.hp -= C.TANK_FENCE_DPS * dt;
@@ -1701,9 +1707,47 @@ function drawHeli(c, e) {
   }
 }
 
+function drawTank(c, e) {
+  const ang = Math.atan2(S.base.y - e.y, S.base.x - e.x);
+  c.save();
+  c.translate(e.x, e.y);
+  c.rotate(ang);
+
+  // Xích hai bên
+  c.fillStyle = '#2b2b2b';
+  c.fillRect(-e.r - 4, -e.r + 2, e.r * 2 + 8, 6);
+  c.fillRect(-e.r - 4, e.r - 8, e.r * 2 + 8, 6);
+
+  // Thân
+  c.fillStyle = e.color;
+  c.strokeStyle = 'rgba(0,0,0,0.7)';
+  c.lineWidth = 2;
+  c.fillRect(-e.r, -e.r + 4, e.r * 2, e.r * 2 - 8);
+  c.strokeRect(-e.r, -e.r + 4, e.r * 2, e.r * 2 - 8);
+
+  // Nòng pháo hướng về căn cứ
+  c.fillStyle = '#263238';
+  c.fillRect(0, -3, e.r + 10, 6);
+
+  // Tháp pháo
+  c.beginPath();
+  c.arc(0, 0, e.r * 0.45, 0, Math.PI * 2);
+  c.fillStyle = '#4a3a6b';
+  c.fill();
+  c.stroke();
+  c.restore();
+
+  const hpRatio = Math.max(0, e.hp / e.maxHp);
+  c.fillStyle = 'rgba(0,0,0,0.5)';
+  c.fillRect(e.x - e.r, e.y - e.r - 8, e.r * 2, 3);
+  c.fillStyle = '#ff5252';
+  c.fillRect(e.x - e.r, e.y - e.r - 8, e.r * 2 * hpRatio, 3);
+}
+
 function drawEnemy(c, e) {
   if (e.isEnemyDrone) { drawEnemyDrone(c, e); return; }
   if (e.isHeli) { drawHeli(c, e); return; }
+  if (e.type === 'tank') { drawTank(c, e); return; }
 
   c.beginPath();
   c.arc(e.x, e.y, e.r, 0, Math.PI * 2);
