@@ -212,6 +212,17 @@ function initState() {
   S.bulletDodgeFlash = 0;
 }
 
+function hurtBase(amount, source) {
+  if (amount <= 0) return;
+  S.baseHP -= amount;
+  if (!S.dbgLoss) S.dbgLoss = {};
+  S.dbgLoss[source] = (S.dbgLoss[source] || 0) + amount;
+  S.dbgMsg = 'BASE HIT: ' + source +
+    ' | tổng: ' + Math.round(S.dbgLoss[source]) +
+    ' | HP: ' + Math.ceil(S.baseHP);
+  S.dbgMsgT = 4;
+}
+
 function updateHUD() {
   const hpEl = document.getElementById('hp');
   const scoreEl = document.getElementById('score');
@@ -609,12 +620,12 @@ function updateTowers(dt) {
     }
 
     const dTower = Math.hypot(cx - S.base.x, cy - S.base.y);
-    if (S.fence && S.fence.hp > 0 && Math.abs(dTower - fenceRadius('fence')) < C.TOWER_RANGE) {
+    if (S.fence && S.fence.hp > 0 && fenceContact(dTower, fenceRadius('fence'), ob.w / 2)) {
       S.fence.hp -= C.TOWER_FENCE_DPS * dt;
       S.fence.lastDamageTime = S.time;
       if (S.fence.hp <= 0) { S.fence.hp = 0; breakFence('fence'); }
     }
-    if (S.fence2 && S.fence2.hp > 0 && Math.abs(dTower - fenceRadius('fence2')) < C.TOWER_RANGE) {
+    if (S.fence2 && S.fence2.hp > 0 && fenceContact(dTower, fenceRadius('fence2'), ob.w / 2)) {
       S.fence2.hp -= C.TOWER_FENCE_DPS * dt;
       S.fence2.lastDamageTime = S.time;
       if (S.fence2.hp <= 0) { S.fence2.hp = 0; breakFence('fence2'); }
@@ -655,14 +666,19 @@ function repairStep(e, dt) {
   return true;
 }
 
+// Chỉ gây sát thương hàng rào khi kẻ thù thực sự sát vòng hàng rào
+function fenceContact(dist, fenceR, r) {
+  return Math.abs(dist - fenceR) < r + 26;
+}
+
 function tankShellFence(e, dt) {
   const dBase = Math.hypot(e.x - S.base.x, e.y - S.base.y);
-  if (S.fence2 && S.fence2.hp > 0 && Math.abs(dBase - fenceRadius('fence2')) < C.TANK_FENCE_RANGE) {
+  if (S.fence2 && S.fence2.hp > 0 && fenceContact(dBase, fenceRadius('fence2'), e.r)) {
     S.fence2.hp -= C.TANK_FENCE_DPS * dt;
     S.fence2.lastDamageTime = S.time;
     if (S.fence2.hp <= 0) { S.fence2.hp = 0; breakFence('fence2'); }
   }
-  if (S.fence && S.fence.hp > 0 && Math.abs(dBase - fenceRadius('fence')) < C.TANK_FENCE_RANGE) {
+  if (S.fence && S.fence.hp > 0 && fenceContact(dBase, fenceRadius('fence'), e.r)) {
     S.fence.hp -= C.TANK_FENCE_DPS * dt;
     S.fence.lastDamageTime = S.time;
     if (S.fence.hp <= 0) { S.fence.hp = 0; breakFence('fence'); }
@@ -812,7 +828,7 @@ function updateHeli(e, dt) {
       e.y += dy / d * step;
     }
     e.angle = Math.atan2(S.base.y - e.y, S.base.x - e.x);
-    S.baseHP -= C.HELI_BASE_DPS * dt;
+    hurtBase(C.HELI_BASE_DPS * dt, 'heli');
     updateHUD();
   }
 
@@ -962,7 +978,7 @@ function updateEnemyDrone(e, dt) {
   }
 
   if (dist < S.base.r + e.r) {
-    S.baseHP -= C.ED_DRONE_DAMAGE;
+    hurtBase(C.ED_DRONE_DAMAGE, 'enemyDrone');
     S.explosions.push({ x: e.x, y: e.y, r: 40, t: 0, life: 0.4, maxLife: 0.4 });
     addExplosionSmall(e.x, e.y, '#ff3d3d');
     beep(160, 0.25, 'sawtooth', 0.08);
@@ -1941,6 +1957,18 @@ function drawDronePanel(c) {
   }
 }
 
+function drawDebugMsg(c) {
+  if (!S.dbgMsg || S.dbgMsgT <= 0) return;
+  c.save();
+  c.font = 'bold 14px sans-serif';
+  c.textAlign = 'center';
+  c.fillStyle = 'rgba(0,0,0,0.7)';
+  c.fillRect(W / 2 - 170, 8, 340, 26);
+  c.fillStyle = '#ff5252';
+  c.fillText(S.dbgMsg, W / 2, 26);
+  c.restore();
+}
+
 function draw() {
   drawCityBackground(ctx);
 
@@ -2012,6 +2040,7 @@ function draw() {
     ctx.fillRect(0, 0, W, H);
   }
 
+  drawDebugMsg(ctx);
   if (S.paused) {
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.fillRect(0, 0, W, H);
@@ -2027,6 +2056,12 @@ function draw() {
 // ============================================================
 function update(dt) {
   S.time += dt;
+  if (S.dbgMsgT > 0) S.dbgMsgT -= dt;
+  S.saveTimer = (S.saveTimer || 0) + dt;
+  if (S.saveTimer >= SAVE_EVERY) {
+    S.saveTimer = 0;
+    saveGame();
+  }
 
   if (S.aimMarker) {
     S.aimMarker.life -= dt;
@@ -2071,6 +2106,7 @@ function update(dt) {
     S.baseHP = 0;
     updateHUD();
     S.state = 'gameover';
+    clearSave();
     showGameOver();
   }
 }
@@ -2189,7 +2225,8 @@ function buildOverlay(title, subtitle, isGameOver) {
         '<p>Chạm vào màn hình để phóng drone tới vị trí đó.</p>' +
         '<p><span class="ov-highlight">Vòng đỏ</span> hiển thị bán kính nổ — ngắm chính xác!</p>' +
         '<p>Hết drone? Chạm vùng trống để mua <span class="ov-highlight">Elite</span> với 10 điểm.</p>' +
-        '<button class="ov-btn" id="startBtn">BẮT ĐẦU CHƠI</button>' +
+        (S.hasSave ? '<button class="ov-btn" id="continueBtn">TIẾP TỤC</button>' : '') +
+        '<button class="ov-btn" id="startBtn">' + (S.hasSave ? 'BẮT ĐẦU MỚI' : 'BẮT ĐẦU CHƠI') + '</button>' +
       '</div>';
   }
 
@@ -2199,6 +2236,8 @@ function buildOverlay(title, subtitle, isGameOver) {
 
   const startBtn = document.getElementById('startBtn');
   if (startBtn) startBtn.addEventListener('click', startGame);
+  const contBtn = document.getElementById('continueBtn');
+  if (contBtn) contBtn.addEventListener('click', continueGame);
 }
 
 function showMenu() {
@@ -2214,11 +2253,109 @@ function showGameOver() {
 function startGame() {
   overlay.classList.add('hidden');
   initAudio();
+  clearSave();
   initState();
   generateCity();
   updateHUD();
   S.state = 'playing';
   S.lastTime = 0;
+}
+
+// ============================================================
+// LƯU GAME (IndexedDB)
+// ============================================================
+const DB_NAME = 'drone-cam-tu';
+const DB_STORE = 'saves';
+const SAVE_KEY = 'current';
+const SAVE_EVERY = 3;
+
+function openDB() {
+  return new Promise(function (resolve, reject) {
+    if (!window.indexedDB) { reject(new Error('no indexedDB')); return; }
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = function () {
+      req.result.createObjectStore(DB_STORE);
+    };
+    req.onsuccess = function () { resolve(req.result); };
+    req.onerror = function () { reject(req.error); };
+  });
+}
+
+function dbRun(mode, fn) {
+  return openDB().then(function (db) {
+    return new Promise(function (resolve, reject) {
+      const tx = db.transaction(DB_STORE, mode);
+      const req = fn(tx.objectStore(DB_STORE));
+      tx.oncomplete = function () { db.close(); resolve(req ? req.result : undefined); };
+      tx.onerror = function () { db.close(); reject(tx.error); };
+    });
+  });
+}
+
+function buildSnapshot() {
+  return {
+    v: 1,
+    savedAt: Date.now(),
+    buildings: S.buildings,
+    cityProps: S.cityProps,
+    obstacles: S.obstacles,
+    enemies: S.enemies.filter(function (e) { return !e.dead && !e.isEnemyDrone; }),
+    game: {
+      time: S.time, wave: S.wave, waveTimer: S.waveTimer, spawnTimer: S.spawnTimer,
+      score: S.score, baseHP: S.baseHP, baseMaxHp: S.baseMaxHp,
+      baseHpBonusApplied: S.baseHpBonusApplied,
+      dronesAvailable: S.dronesAvailable, droneRegen: S.droneRegen, droneMax: S.droneMax,
+      survivedTime: S.survivedTime, fence: S.fence, fence2: S.fence2,
+      fenceUnlocked: S.fenceUnlocked, fence2Unlocked: S.fence2Unlocked,
+      slotsUnlocked: S.slotsUnlocked, dodgeUnlocked: S.dodgeUnlocked,
+      bulletDodgeUnlocked: S.bulletDodgeUnlocked
+    }
+  };
+}
+
+function saveGame() {
+  if (S.state !== 'playing' || S.baseHP <= 0) return;
+  const snap = buildSnapshot();
+  dbRun('readwrite', function (store) { return store.put(snap, SAVE_KEY); })
+    .catch(function (err) { console.warn('Lưu thất bại:', err); });
+}
+
+function clearSave() {
+  S.hasSave = false;
+  dbRun('readwrite', function (store) { return store.delete(SAVE_KEY); })
+    .catch(function () {});
+}
+
+function loadSave() {
+  return dbRun('readonly', function (store) { return store.get(SAVE_KEY); })
+    .then(function (snap) { return snap || null; })
+    .catch(function () { return null; });
+}
+
+function restoreSnapshot(snap) {
+  initState();
+  S.buildings = snap.buildings;
+  S.cityProps = snap.cityProps;
+  S.obstacles = snap.obstacles;
+  S.enemies = snap.enemies;
+  Object.assign(S, snap.game);
+  S.drones = [];
+  S.bullets = [];
+  S.particles = [];
+  S.explosions = [];
+  S.aimMarker = null;
+  S.lastTime = 0;
+  S.state = 'playing';
+}
+
+function continueGame() {
+  loadSave().then(function (snap) {
+    if (!snap) { startGame(); return; }
+    overlay.classList.add('hidden');
+    initAudio();
+    restoreSnapshot(snap);
+    updateHUD();
+  });
 }
 
 // ============================================================
@@ -2244,13 +2381,14 @@ canvas.addEventListener('touchstart', function (e) {
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) {
     S.paused = true;
+    saveGame();
   } else {
     S.paused = false;
     S.lastTime = 0;
   }
 });
 
-window.addEventListener('blur', function () { S.paused = true; });
+window.addEventListener('blur', function () { S.paused = true; saveGame(); });
 window.addEventListener('focus', function () {
   if (!document.hidden) {
     S.paused = false;
@@ -2261,7 +2399,10 @@ window.addEventListener('focus', function () {
 initState();
 generateCity();
 updateHUD();
-showMenu();
+loadSave().then(function (snap) {
+  S.hasSave = !!snap;
+  showMenu();
+});
 requestAnimationFrame(loop);
 
 })();
