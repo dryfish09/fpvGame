@@ -143,7 +143,7 @@ const C = {
   // Tăng tốc drone thường
   SPEED_UPGRADE_NEED: 300,
   SPEED_UPGRADE_COST: 200,
-  SPEED_UPGRADE_MULT: 1.08,
+  SPEED_UPGRADE_MULT: 1.15,
   SPEED_BTN_X: 258,
   SPEED_BTN_Y: 562,
   SPEED_BTN_W: 170,
@@ -152,15 +152,15 @@ const C = {
   // Nâng damage drone ta
   DMG_UPGRADE_NEED: 200,
   DMG_UPGRADE_COST: 100,
-  DMG_UPGRADE_MULT: 1.12,
+  DMG_UPGRADE_MULT: 1.2,
   DMG_BTN_X: 438,
   DMG_BTN_Y: 562,
   DMG_BTN_W: 170,
   DMG_BTN_H: 38,
 
   // Cap nâng cấp drone ta
-  SPEED_UPGRADE_CAP: 11,
-  DMG_UPGRADE_CAP: 11,
+  SPEED_UPGRADE_CAP: 5,
+  DMG_UPGRADE_CAP: 5,
   DRONE_SPEED_MAX: 620,
 
   // Lính phun lửa
@@ -187,6 +187,20 @@ const C = {
   RADAR_MISSILE_TURN: 2.2,
   RADAR_MISSILE_LIFE: 8,
   RADAR_SCORE: 120,
+
+  // Giá nâng cấp tăng theo cấp
+  UPGRADE_PRICE_STEP: 25,
+
+  // Drone địch elite
+  ED_ELITE_WAVE_MIN: 6,
+  ED_ELITE_CHANCE: 0.25,
+  ED_ELITE_HP: 36,
+  ED_ELITE_SPEED: 135,
+  ED_ELITE_R: 11,
+  ED_ELITE_DAMAGE: 25,
+  ED_ELITE_FENCE_MULT: 2,
+  ED_ELITE_BLAST_MULT: 1.5,
+  ED_ELITE_SCORE: 40,
 };
 
 const PATROL_ROUTE = [
@@ -1009,22 +1023,26 @@ function spawnEnemyDrone() {
   else if (side === 2) { x = Math.random() * W; y = H + pad; }
   else { x = -pad; y = Math.random() * H; }
 
+  const elite = S.wave >= C.ED_ELITE_WAVE_MIN && Math.random() < C.ED_ELITE_CHANCE;
   const hpScale = 1 + (S.wave - 1) * 0.10;
+  const baseHp = elite ? C.ED_ELITE_HP : C.ED_DRONE_HP;
   S.enemies.push({
     x: x, y: y, type: 'enemyDrone',
     isEnemyDrone: true,
-    r: C.ED_DRONE_R,
-    hp: C.ED_DRONE_HP * hpScale, maxHp: C.ED_DRONE_HP * hpScale,
-    speed: C.ED_DRONE_SPEED + S.wave * 3,
-    color: '#ff3d3d',
+    elite: elite,
+    r: elite ? C.ED_ELITE_R : C.ED_DRONE_R,
+    hp: baseHp * hpScale, maxHp: baseHp * hpScale,
+    speed: (elite ? C.ED_ELITE_SPEED : C.ED_DRONE_SPEED) + S.wave * 3,
+    color: elite ? '#d8a31a' : '#ff3d3d',
     dead: false,
-    scoreValue: C.ED_DRONE_SCORE,
+    scoreValue: elite ? C.ED_ELITE_SCORE : C.ED_DRONE_SCORE,
     angle: Math.atan2(CENTER.y - y, CENTER.x - x),
     rotorPhase: Math.random() * Math.PI * 2,
     trail: []
   });
-  beep(150, 0.1, 'square', 0.03);
+  beep(elite ? 220 : 150, 0.1, 'square', 0.03);
 }
+
 
 function moveEnemyDrone(e, dirX, dirY, speed, dt, rotorRate) {
   e.x += dirX * speed * dt;
@@ -1053,8 +1071,9 @@ function breakFence(which) {
 
 function absorbEnemyDrone(e, which) {
   const f = which === 'fence2' ? S.fence2 : S.fence;
-  f.hp -= C.FENCE_DRONE_DAMAGE;
-  logFenceHit(which, C.FENCE_DRONE_DAMAGE, 'drone địch');
+  const fdmg = C.FENCE_DRONE_DAMAGE * (e.elite ? C.ED_ELITE_FENCE_MULT : 1);
+  f.hp -= fdmg;
+  logFenceHit(which, fdmg, e.elite ? 'drone địch elite' : 'drone địch');
   f.lastDamageTime = S.time;
   addExplosionSmall(e.x, e.y, '#7fd98a');
   beep(200, 0.1, 'square', 0.04);
@@ -1074,7 +1093,7 @@ function suicideBlast(e, t) {
   addExplosionSmall(boomX, boomY, '#ff1744');
   addExplosionSmall(boomX, boomY, '#ffb74d');
   beep(70, 0.4, 'sawtooth', 0.12);
-  explode(boomX, boomY, C.ED_DRONE_SUICIDE_BLAST, C.ED_DRONE_SUICIDE_MULT);
+  explode(boomX, boomY, C.ED_DRONE_SUICIDE_BLAST * (e.elite ? 1.3 : 1), C.ED_DRONE_SUICIDE_MULT * (e.elite ? C.ED_ELITE_BLAST_MULT : 1));
   updateHUD();
 }
 
@@ -1113,7 +1132,7 @@ function updateEnemyDrone(e, dt) {
   }
 
   if (dist < S.base.r + e.r) {
-    hurtBase(C.ED_DRONE_DAMAGE, 'enemyDrone');
+    hurtBase(e.elite ? C.ED_ELITE_DAMAGE : C.ED_DRONE_DAMAGE, e.elite ? 'drone elite' : 'enemyDrone');
     S.explosions.push({ x: e.x, y: e.y, r: 40, t: 0, life: 0.4, maxLife: 0.4 });
     addExplosionSmall(e.x, e.y, '#ff3d3d');
     beep(160, 0.25, 'sawtooth', 0.08);
@@ -1174,7 +1193,7 @@ function launchDrone(tx, ty) {
   const startY = S.base.y + Math.sin(angle) * (S.base.r + 6);
 
   const isElite = emergency || Math.random() < C.ELITE_CHANCE;
-  const speed = Math.min(C.DRONE_SPEED_MAX, isElite ? C.PLAYER_DRONE_SPEED * C.ELITE_SPEED_MULT : C.PLAYER_DRONE_SPEED * Math.pow(C.SPEED_UPGRADE_MULT, S.speedLevel || 0));
+  const speed = Math.min(C.DRONE_SPEED_MAX, isElite ? C.PLAYER_DRONE_SPEED * C.ELITE_SPEED_MULT : C.PLAYER_DRONE_SPEED * Math.pow(C.SPEED_UPGRADE_MULT, Math.min(S.speedLevel || 0, C.SPEED_UPGRADE_CAP)));
   const explodeRadius = isElite
     ? C.DRONE_EXPLODE_RADIUS * C.ELITE_RADIUS_MULT
     : C.DRONE_EXPLODE_RADIUS;
@@ -1561,6 +1580,22 @@ function updateFenceRebuild(dt) {
 }
 
 // Bấm nút tăng tốc. Trả về true nếu cú chạm nằm trên nút (để không phóng drone).
+function speedCost() {
+  return C.SPEED_UPGRADE_COST + C.UPGRADE_PRICE_STEP * (S.speedLevel || 0);
+}
+
+function speedNeed() {
+  return speedCost() + (C.SPEED_UPGRADE_NEED - C.SPEED_UPGRADE_COST);
+}
+
+function dmgCost() {
+  return C.DMG_UPGRADE_COST + C.UPGRADE_PRICE_STEP * (S.dmgLevel || 0);
+}
+
+function dmgNeed() {
+  return dmgCost() + (C.DMG_UPGRADE_NEED - C.DMG_UPGRADE_COST);
+}
+
 function tryBuySpeed(x, y) {
   const b = { x: C.SPEED_BTN_X, y: C.SPEED_BTN_Y, w: C.SPEED_BTN_W, h: C.SPEED_BTN_H };
   if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) return false;
@@ -1568,8 +1603,8 @@ function tryBuySpeed(x, y) {
     beep(140, 0.1, 'square', 0.03);
     return true;
   }
-  if (S.score >= C.SPEED_UPGRADE_NEED) {
-    S.score -= C.SPEED_UPGRADE_COST;
+  if (S.score >= speedNeed()) {
+    S.score -= speedCost();
     S.speedLevel = (S.speedLevel || 0) + 1;
     updateHUD();
     beep(900, 0.15, 'triangle', 0.06);
@@ -1580,11 +1615,12 @@ function tryBuySpeed(x, y) {
 }
 
 
+
 function drawSpeedButton(c) {
   const b = { x: C.SPEED_BTN_X, y: C.SPEED_BTN_Y, w: C.SPEED_BTN_W, h: C.SPEED_BTN_H };
   const lv = S.speedLevel || 0;
   const maxed = lv >= C.SPEED_UPGRADE_CAP;
-  const can = !maxed && S.score >= C.SPEED_UPGRADE_NEED;
+  const can = !maxed && S.score >= speedNeed();
   c.save();
   c.fillStyle = can ? 'rgba(255,213,79,0.18)' : 'rgba(8,18,28,0.72)';
   c.strokeStyle = can ? '#ffd54f' : 'rgba(127,168,192,0.4)';
@@ -1597,16 +1633,18 @@ function drawSpeedButton(c) {
   c.font = 'bold 11px sans-serif';
   c.fillText('TĂNG TỐC DRONE (Lv ' + lv + '/' + C.SPEED_UPGRADE_CAP + ')', b.x + 10, b.y + 15);
   c.font = 'bold 10px sans-serif';
-  const line = maxed ? 'ĐÃ ĐẠT MAX' : can ? 'Bấm: -' + C.SPEED_UPGRADE_COST + ' điểm' : 'Cần ' + C.SPEED_UPGRADE_NEED + ' điểm';
+  const line = maxed ? 'ĐÃ ĐẠT MAX' : can ? 'Bấm: -' + speedCost() + ' điểm' : 'Cần ' + speedNeed() + ' điểm';
   c.fillText(line, b.x + 10, b.y + 29);
   c.restore();
 }
 
 
+
 // Hệ số sát thương nổ của drone ta (chỉ áp dụng cho drone ta)
 function playerDmgMult() {
-  return Math.pow(C.DMG_UPGRADE_MULT, S.dmgLevel || 0);
+  return Math.pow(C.DMG_UPGRADE_MULT, Math.min(S.dmgLevel || 0, C.DMG_UPGRADE_CAP));
 }
+
 
 function tryBuyDamage(x, y) {
   const b = { x: C.DMG_BTN_X, y: C.DMG_BTN_Y, w: C.DMG_BTN_W, h: C.DMG_BTN_H };
@@ -1615,8 +1653,8 @@ function tryBuyDamage(x, y) {
     beep(140, 0.1, 'square', 0.03);
     return true;
   }
-  if (S.score >= C.DMG_UPGRADE_NEED) {
-    S.score -= C.DMG_UPGRADE_COST;
+  if (S.score >= dmgNeed()) {
+    S.score -= dmgCost();
     S.dmgLevel = (S.dmgLevel || 0) + 1;
     updateHUD();
     beep(980, 0.15, 'triangle', 0.06);
@@ -1627,11 +1665,12 @@ function tryBuyDamage(x, y) {
 }
 
 
+
 function drawDamageButton(c) {
   const b = { x: C.DMG_BTN_X, y: C.DMG_BTN_Y, w: C.DMG_BTN_W, h: C.DMG_BTN_H };
   const lv = S.dmgLevel || 0;
   const maxed = lv >= C.DMG_UPGRADE_CAP;
-  const can = !maxed && S.score >= C.DMG_UPGRADE_NEED;
+  const can = !maxed && S.score >= dmgNeed();
   c.save();
   c.fillStyle = can ? 'rgba(255,82,82,0.18)' : 'rgba(8,18,28,0.72)';
   c.strokeStyle = can ? '#ff5252' : 'rgba(127,168,192,0.4)';
@@ -1644,10 +1683,11 @@ function drawDamageButton(c) {
   c.font = 'bold 11px sans-serif';
   c.fillText('TĂNG DAMAGE (Lv ' + lv + '/' + C.DMG_UPGRADE_CAP + ')', b.x + 10, b.y + 15);
   c.font = 'bold 10px sans-serif';
-  const line = maxed ? 'ĐÃ ĐẠT MAX' : can ? 'Bấm: -' + C.DMG_UPGRADE_COST + ' điểm' : 'Cần ' + C.DMG_UPGRADE_NEED + ' điểm';
+  const line = maxed ? 'ĐÃ ĐẠT MAX' : can ? 'Bấm: -' + dmgCost() + ' điểm' : 'Cần ' + dmgNeed() + ' điểm';
   c.fillText(line, b.x + 10, b.y + 29);
   c.restore();
 }
+
 
 
 function roundRect(c, x, y, w, h, r) {
@@ -2058,20 +2098,22 @@ function drawRotors(c, corners, phase, rotorR, spinLen, spinColor) {
 }
 
 function drawEnemyDrone(c, e) {
+  const trailRgb = e.elite ? '216,163,26' : '181,69,47';
   for (let i = 0; i < e.trail.length; i++) {
     const t = e.trail[i];
     if (t.life <= 0) continue;
     const alpha = t.life / 0.45;
     c.beginPath();
-    c.arc(t.x, t.y, 2.5 * alpha, 0, Math.PI * 2);
-    c.fillStyle = 'rgba(181,69,47,' + (alpha * 0.5) + ')';
+    c.arc(t.x, t.y, 2.5 * alpha * (e.elite ? 1.4 : 1), 0, Math.PI * 2);
+    c.fillStyle = 'rgba(' + trailRgb + ',' + (alpha * 0.5) + ')';
     c.fill();
   }
 
-  const col = e.isSuicidal ? '#e0281a' : '#b5452f';
+  const col = e.elite ? '#d8a31a' : '#b5452f';
   c.save();
   c.translate(e.x, e.y);
   c.rotate(e.angle);
+  if (e.elite) c.scale(1.35, 1.35);
 
   c.strokeStyle = col;
   c.lineWidth = 1.5;
@@ -2092,17 +2134,33 @@ function drawEnemyDrone(c, e) {
   c.lineWidth = 1.2;
   c.stroke();
 
+  if (e.elite) {
+    c.fillStyle = '#7a1f12';
+    c.fillRect(-2, -1.5, 8, 3);
+  }
+
   drawRotors(c, [[-6, -7], [-6, 7], [6, -6], [6, 6]], e.rotorPhase, 2.8, 2.6, 'rgba(240,220,210,0.9)');
   c.restore();
+
+  if (e.elite) {
+    c.beginPath();
+    c.arc(e.x, e.y, e.r + 6, 0, Math.PI * 2);
+    c.strokeStyle = 'rgba(216,163,26,0.75)';
+    c.lineWidth = 1.5;
+    c.setLineDash([4, 4]);
+    c.stroke();
+    c.setLineDash([]);
+  }
 
   const hpRatio = Math.max(0, e.hp / e.maxHp);
   if (hpRatio < 1) {
     c.fillStyle = 'rgba(0,0,0,0.5)';
-    c.fillRect(e.x - e.r - 2, e.y - e.r - 8, e.r * 2 + 4, 3);
+    c.fillRect(e.x - e.r - 2, e.y - e.r - 10, e.r * 2 + 4, 3);
     c.fillStyle = '#c0392b';
-    c.fillRect(e.x - e.r - 2, e.y - e.r - 8, (e.r * 2 + 4) * hpRatio, 3);
+    c.fillRect(e.x - e.r - 2, e.y - e.r - 10, (e.r * 2 + 4) * hpRatio, 3);
   }
 }
+
 
 
 function drawDrone(c, d) {
@@ -3087,6 +3145,8 @@ const ENCYCLOPEDIA_HTML = `
         <div class="ov-ency-text"><b>Drone địch</b> — mối nguy duy nhất cho căn cứ. Bay vào base gây <span class="danger">10 sát thương</span>. Gặp drone của bạn thì <span class="danger">đồng quy vu tận</span>, nổ gây <b>x2 sát thương</b>. Có thể sửa công sự địch khi bay ngang.</div></div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#7fd98a"></div>
         <div class="ov-ency-text">Hàng rào chặn drone địch, mỗi lần chặn sẽ bị trừ máu.</div></div>
+      <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#d8a31a"></div>
+        <div class="ov-ency-text"><b>Drone địch elite</b> — xuất hiện từ đợt 6. Máu cao, nhanh hơn, gây <span class="danger">25 sát thương</span> lên căn cứ và gấp đôi lên hàng rào.</div></div>
     </div>
     <div class="ov-ency-section">
       <div class="ov-ency-section-title">Drone Của Ta</div>
