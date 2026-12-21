@@ -148,6 +148,15 @@ const C = {
   SPEED_BTN_Y: 562,
   SPEED_BTN_W: 170,
   SPEED_BTN_H: 38,
+
+  // Nâng damage drone ta
+  DMG_UPGRADE_NEED: 200,
+  DMG_UPGRADE_COST: 100,
+  DMG_UPGRADE_MULT: 1.25,
+  DMG_BTN_X: 438,
+  DMG_BTN_Y: 562,
+  DMG_BTN_W: 170,
+  DMG_BTN_H: 38,
 };
 
 const PATROL_ROUTE = [
@@ -235,6 +244,8 @@ function initState() {
   S.fence2DownT = 0;
   S.fires = [];
   S.smoke = [];
+  S.dmgLevel = 0;
+  S.bgCanvas = null;
 }
 
 function hurtBase(amount, source) {
@@ -276,10 +287,14 @@ function initAudio() {
   }
 }
 
+let beepBudget = 6;
+
 function beep(freq, dur, type, vol) {
   if (type === undefined) type = 'sine';
   if (vol === undefined) vol = 0.05;
   if (!audioCtx || audioCtx.state !== 'running') return;
+  if (beepBudget <= 0) return;
+  beepBudget--;
   const o = audioCtx.createOscillator();
   const g = audioCtx.createGain();
   o.type = type;
@@ -758,11 +773,15 @@ function updateGround(e, dt) {
     return;
   }
 
-  // Ưu tiên sửa công sự bị hư gần đó
   if (repairStep(e, dt)) return;
 
   if (e.pauseLeft > 0) {
     e.pauseLeft -= dt;
+    return;
+  }
+
+  if (e.blockT > 0) {
+    e.blockT -= dt;
     return;
   }
 
@@ -783,8 +802,10 @@ function updateGround(e, dt) {
     e.y = tryY;
   } else {
     pickWanderTarget(e);
+    e.blockT = 0.5;
   }
 }
+
 
 // ============================================================
 // ĐỊCH: XE TUẦN TRA
@@ -812,6 +833,11 @@ function updatePatrol(e, dt) {
   e.shootCooldown -= dt;
   enemyShootDrone(e);
 
+  if (e.blockT > 0) {
+    e.blockT -= dt;
+    return;
+  }
+
   const wp = PATROL_ROUTE[e.routeIdx];
   const dx = wp.x - e.x, dy = wp.y - e.y;
   const dist = Math.hypot(dx, dy);
@@ -828,8 +854,10 @@ function updatePatrol(e, dt) {
     e.y = tryY;
   } else {
     e.routeIdx = (e.routeIdx + 1) % PATROL_ROUTE.length;
+    e.blockT = 0.5;
   }
 }
+
 
 // ============================================================
 // ĐỊCH: TRỰC THĂNG (mối nguy thứ 2)
@@ -1069,7 +1097,7 @@ function updateEnemies(dt) {
 // ============================================================
 function launchDrone(tx, ty) {
   if (S.state !== 'playing' || S.paused) return;
-  if (tryBuySpeed(tx, ty)) return;
+  if (tryBuySpeed(tx, ty) || tryBuyDamage(tx, ty)) return;
   const dToBase = Math.hypot(tx - S.base.x, ty - S.base.y);
   if (dToBase < S.base.r + 10) return;
 
@@ -1145,7 +1173,7 @@ function updateDrones(dt) {
     const dx = d.tx - d.x, dy = d.ty - d.y;
     const dist = Math.hypot(dx, dy);
     if (dist < 6) {
-      explode(d.x, d.y, d.explodeRadius, 1);
+      explode(d.x, d.y, d.explodeRadius, playerDmgMult());
       d.dead = true;
       continue;
     }
@@ -1154,7 +1182,7 @@ function updateDrones(dt) {
     let steerX = nx, steerY = ny;
 
     // Né đạn
-    if (S.bulletDodgeUnlocked) {
+    if (S.bulletDodgeUnlocked && dist > 60) {
       let dodgeVecX = 0, dodgeVecY = 0, dodging = false;
       for (let j = 0; j < S.bullets.length; j++) {
         const b = S.bullets[j];
@@ -1186,7 +1214,7 @@ function updateDrones(dt) {
     }
 
     // Lách vật cản
-    if (S.dodgeUnlocked) {
+    if (S.dodgeUnlocked && dist > 60) {
       const probeX = d.x + nx * C.DODGE_PROBE_DIST;
       const probeY = d.y + ny * C.DODGE_PROBE_DIST;
       if (hitObstacle(probeX, probeY, d.r + 2)) {
@@ -1213,15 +1241,16 @@ function updateDrones(dt) {
       const maxSp = d.speed * 1.4;
       if (sp > maxSp) { d.vx = d.vx / sp * maxSp; d.vy = d.vy / sp * maxSp; }
     } else {
-      d.vx = steerX * d.speed;
-      d.vy = steerY * d.speed;
+      const k = Math.min(1, dt * 10);
+      d.vx += (steerX * d.speed - d.vx) * k;
+      d.vy += (steerY * d.speed - d.vy) * k;
     }
 
     const tryX = d.x + d.vx * dt;
     const tryY = d.y + d.vy * dt;
     const hitOb = hitObstacle(tryX, tryY, d.r);
     if (hitOb) {
-      explode(d.x, d.y, d.explodeRadius * 0.5, 1);
+      explode(d.x, d.y, d.explodeRadius * 0.5, playerDmgMult());
       hitOb.hp -= 30;
       if (hitOb.hp < 0) hitOb.hp = 0;
       d.dead = true;
@@ -1255,8 +1284,7 @@ function updateBullets(dt) {
         b.life = 0;
         if (d.hp <= 0) {
           d.dead = true;
-          explode(d.x, d.y, d.explodeRadius, 1);
-          addExplosionSmall(d.x, d.y, '#a7b67a');
+          explode(d.x, d.y, d.explodeRadius, playerDmgMult());
           beep(120, 0.15, 'sawtooth', 0.04);
         } else {
           addExplosionSmall(d.x, d.y, '#ffd54f');
@@ -1269,6 +1297,7 @@ function updateBullets(dt) {
   S.bullets = S.bullets.filter(function (b) { return b.life > 0; });
   S.drones = S.drones.filter(function (d) { return !d.dead; });
 }
+
 
 // ============================================================
 // SPAWN & WAVE
@@ -1515,6 +1544,45 @@ function drawSpeedButton(c) {
   c.restore();
 }
 
+// Hệ số sát thương nổ của drone ta (chỉ áp dụng cho drone ta)
+function playerDmgMult() {
+  return Math.pow(C.DMG_UPGRADE_MULT, S.dmgLevel || 0);
+}
+
+function tryBuyDamage(x, y) {
+  const b = { x: C.DMG_BTN_X, y: C.DMG_BTN_Y, w: C.DMG_BTN_W, h: C.DMG_BTN_H };
+  if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) return false;
+  if (S.score >= C.DMG_UPGRADE_NEED) {
+    S.score -= C.DMG_UPGRADE_COST;
+    S.dmgLevel = (S.dmgLevel || 0) + 1;
+    updateHUD();
+    beep(980, 0.15, 'triangle', 0.06);
+  } else {
+    beep(140, 0.1, 'square', 0.03);
+  }
+  return true;
+}
+
+function drawDamageButton(c) {
+  const b = { x: C.DMG_BTN_X, y: C.DMG_BTN_Y, w: C.DMG_BTN_W, h: C.DMG_BTN_H };
+  const can = S.score >= C.DMG_UPGRADE_NEED;
+  const lv = S.dmgLevel || 0;
+  c.save();
+  c.fillStyle = can ? 'rgba(255,82,82,0.18)' : 'rgba(8,18,28,0.72)';
+  c.strokeStyle = can ? '#ff5252' : 'rgba(127,168,192,0.4)';
+  c.lineWidth = 1.5;
+  roundRect(c, b.x, b.y, b.w, b.h, 8);
+  c.fill();
+  c.stroke();
+  c.textAlign = 'left';
+  c.fillStyle = can ? '#ff8a80' : '#7fa8c0';
+  c.font = 'bold 11px sans-serif';
+  c.fillText('TĂNG DAMAGE (Lv ' + lv + ')', b.x + 10, b.y + 15);
+  c.font = 'bold 10px sans-serif';
+  c.fillText(can ? 'Bấm: -' + C.DMG_UPGRADE_COST + ' điểm' : 'Cần ' + C.DMG_UPGRADE_NEED + ' điểm', b.x + 10, b.y + 29);
+  c.restore();
+}
+
 function roundRect(c, x, y, w, h, r) {
   c.beginPath();
   c.moveTo(x + r, y);
@@ -1535,7 +1603,7 @@ const CAMO = (function () {
   return a;
 })();
 
-function drawCityBackground(c) {
+function paintCityLayers(c) {
   c.fillStyle = '#4b5634';
   c.fillRect(0, 0, W, H);
   for (let i = 0; i < CAMO.length; i++) {
@@ -1587,6 +1655,19 @@ function drawCityBackground(c) {
   c.fillStyle = vg;
   c.fillRect(0, 0, W, H);
 }
+
+// Vẽ nền một lần vào canvas ẩn, các khung sau chỉ copy ảnh
+function drawCityBackground(c) {
+  if (!S.bgCanvas) {
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    paintCityLayers(cv.getContext('2d'));
+    S.bgCanvas = cv;
+  }
+  c.drawImage(S.bgCanvas, 0, 0);
+}
+
 
 
 function drawBase(c) {
@@ -2264,15 +2345,29 @@ function drawShadows(c) {
   }
 }
 
-function glowAt(c, x, y, r, rgb, a) {
-  const g = c.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, 'rgba(' + rgb + ',' + (0.55 * a) + ')');
-  g.addColorStop(1, 'rgba(' + rgb + ',0)');
-  c.fillStyle = g;
-  c.beginPath();
-  c.arc(x, y, r, 0, Math.PI * 2);
-  c.fill();
+const GLOW_CACHE = {};
+function glowSprite(rgb) {
+  if (!GLOW_CACHE[rgb]) {
+    const cv = document.createElement('canvas');
+    cv.width = 64;
+    cv.height = 64;
+    const g = cv.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(' + rgb + ',0.55)');
+    gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    GLOW_CACHE[rgb] = cv;
+  }
+  return GLOW_CACHE[rgb];
 }
+
+function glowAt(c, x, y, r, rgb, a) {
+  c.globalAlpha = a;
+  c.drawImage(glowSprite(rgb), x - r, y - r, r * 2, r * 2);
+  c.globalAlpha = 1;
+}
+
 
 // Lớp tối ban đêm, rồi các đơn vị phát sáng đè lên
 function drawNightLayer(c) {
@@ -2442,6 +2537,7 @@ function draw() {
   }
 
   drawSpeedButton(ctx);
+  drawDamageButton(ctx);
   drawNightLayer(ctx);
   drawSmokeFire(ctx);
   drawDronePanel(ctx);
@@ -2498,6 +2594,7 @@ function update(dt) {
     p.life -= dt;
   }
   S.particles = S.particles.filter(function (p) { return p.life > 0; });
+  if (S.particles.length > 400) S.particles = S.particles.slice(-400);
 
   for (let i = 0; i < S.explosions.length; i++) {
     const ex = S.explosions[i];
@@ -2526,6 +2623,7 @@ function update(dt) {
 }
 
 function loop(ts) {
+  beepBudget = 6;
   if (!S.lastTime) S.lastTime = ts;
   let dt = (ts - S.lastTime) / 1000;
   S.lastTime = ts;
@@ -2723,7 +2821,8 @@ function buildSnapshot() {
       fenceUnlocked: S.fenceUnlocked, fence2Unlocked: S.fence2Unlocked,
       slotsUnlocked: S.slotsUnlocked, dodgeUnlocked: S.dodgeUnlocked,
       bulletDodgeUnlocked: S.bulletDodgeUnlocked,
-      speedLevel: S.speedLevel || 0
+      speedLevel: S.speedLevel || 0,
+      dmgLevel: S.dmgLevel || 0
     }
   };
 }
