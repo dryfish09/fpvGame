@@ -19,9 +19,9 @@ const C = {
   // Drone của bạn
   DRONE_START: 3,
   DRONE_MAX_START: 6,
-  DRONE_REGEN_TIME: 2.2,
-  DRONE_EXPLODE_DAMAGE: 60,
-  DRONE_EXPLODE_RADIUS: 85,
+  DRONE_REGEN_TIME: 1.8,
+  DRONE_EXPLODE_DAMAGE: 80,
+  DRONE_EXPLODE_RADIUS: 100,
   EMERGENCY_ELITE_COST: 10,
   PLAYER_DRONE_SPEED: 260,
   ELITE_CHANCE: 0.5,
@@ -618,6 +618,7 @@ function updateTowers(dt) {
 
     const cx = ob.x + ob.w / 2, cy = ob.y + ob.h / 2;
     ob.cooldown -= dt;
+    if (ob.flashT > 0) ob.flashT -= dt;
 
     if (ob.cooldown <= 0) {
       let target = null, best = C.TOWER_RANGE;
@@ -641,20 +642,31 @@ function updateTowers(dt) {
     }
 
     const dTower = Math.hypot(cx - S.base.x, cy - S.base.y);
+    const angT = Math.atan2(cy - S.base.y, cx - S.base.x);
+
     if (S.fence && S.fence.hp > 0 && fenceContact(dTower, fenceRadius('fence'), ob.w / 2)) {
       S.fence.hp -= C.TOWER_FENCE_DPS * dt;
-      logFenceHit('fence', C.TOWER_FENCE_DPS * dt, 'tháp súng');
       S.fence.lastDamageTime = S.time;
+      logFenceHit('fence', C.TOWER_FENCE_DPS * dt, 'tháp súng');
+      const R = fenceRadius('fence');
+      ob.flashT = 0.12;
+      ob.fireX = S.base.x + Math.cos(angT) * R;
+      ob.fireY = S.base.y + Math.sin(angT) * R;
       if (S.fence.hp <= 0) { S.fence.hp = 0; breakFence('fence'); }
     }
     if (S.fence2 && S.fence2.hp > 0 && fenceContact(dTower, fenceRadius('fence2'), ob.w / 2)) {
       S.fence2.hp -= C.TOWER_FENCE_DPS * dt;
-      logFenceHit('fence2', C.TOWER_FENCE_DPS * dt, 'tháp súng');
       S.fence2.lastDamageTime = S.time;
+      logFenceHit('fence2', C.TOWER_FENCE_DPS * dt, 'tháp súng');
+      const R = fenceRadius('fence2');
+      ob.flashT = 0.12;
+      ob.fireX = S.base.x + Math.cos(angT) * R;
+      ob.fireY = S.base.y + Math.sin(angT) * R;
       if (S.fence2.hp <= 0) { S.fence2.hp = 0; breakFence('fence2'); }
     }
   }
 }
+
 
 // Tìm công sự địch đã hoàn thành nhưng bị hư, gần nhất trong tầm
 function findDamagedFort(x, y, range) {
@@ -1755,12 +1767,80 @@ function drawTank(c, e) {
 }
 
 
+function drawPatrol(c, e) {
+  const wp = PATROL_ROUTE[e.routeIdx];
+  const ang = Math.atan2(wp.y - e.y, wp.x - e.x);
+  c.save();
+  c.translate(e.x, e.y);
+  c.rotate(ang);
+
+  // Bánh xe
+  c.fillStyle = '#1c1f1a';
+  c.fillRect(-16, -18, 10, 5);
+  c.fillRect(6, -18, 10, 5);
+  c.fillRect(-16, 13, 10, 5);
+  c.fillRect(6, 13, 10, 5);
+
+  // Thân rằn ri
+  roundRect(c, -20, -13, 40, 26, 4);
+  c.fillStyle = '#5b5a3c';
+  c.fill();
+  c.strokeStyle = '#1c1f1a';
+  c.lineWidth = 1.2;
+  c.stroke();
+  c.globalAlpha = 0.75;
+  c.fillStyle = '#3e4a2e'; c.fillRect(-12, -7, 6, 4); c.fillRect(10, -8, 5, 3);
+  c.fillStyle = '#2e3122'; c.fillRect(4, 3, 7, 4);
+  c.fillStyle = '#6e5c3e'; c.fillRect(-4, 6, 5, 3);
+  c.globalAlpha = 1;
+
+  // Kính chắn gió
+  c.fillStyle = '#2a3340';
+  c.fillRect(12, -9, 6, 18);
+  c.fillStyle = '#55707d';
+  c.fillRect(13, -7, 2, 14);
+
+  // Nòng pháo
+  c.fillStyle = '#1c1f1a';
+  c.fillRect(4, -2, 16, 4);
+  c.fillRect(18, -3, 2, 6);
+
+  // Tháp pháo và nắp
+  c.beginPath();
+  c.arc(-2, 0, 8, 0, Math.PI * 2);
+  c.fillStyle = '#4a4f3c';
+  c.fill();
+  c.stroke();
+  c.beginPath();
+  c.arc(-2, -3, 2.2, 0, Math.PI * 2);
+  c.fillStyle = '#2c2f26';
+  c.fill();
+
+  // Ăng-ten
+  c.beginPath();
+  c.moveTo(-14, -10);
+  c.lineTo(-18, -22);
+  c.strokeStyle = '#1c1f1a';
+  c.lineWidth = 1;
+  c.stroke();
+  c.restore();
+
+  const hpRatio = Math.max(0, e.hp / e.maxHp);
+  if (hpRatio < 1) {
+    c.fillStyle = 'rgba(0,0,0,0.5)';
+    c.fillRect(e.x - e.r, e.y - e.r - 8, e.r * 2, 3);
+    c.fillStyle = '#c0392b';
+    c.fillRect(e.x - e.r, e.y - e.r - 8, e.r * 2 * hpRatio, 3);
+  }
+}
+
 const MIL_COLOR = { grunt: '#6d5f3a', tank: '#4f5340', sniper: '#3e4a3a', jammer: '#5e6e7a', patrol: '#7a6f4f' };
 
 function drawEnemy(c, e) {
   if (e.isEnemyDrone) { drawEnemyDrone(c, e); return; }
   if (e.isHeli) { drawHeli(c, e); return; }
   if (e.type === 'tank') { drawTank(c, e); return; }
+  if (e.type === 'patrol') { drawPatrol(c, e); return; }
 
   const col = MIL_COLOR[e.type] || '#6d5f3a';
   c.beginPath();
@@ -1978,7 +2058,29 @@ function drawTower(c, ob) {
   c.arc(cx, cy, R * 0.18, 0, Math.PI * 2);
   c.fillStyle = '#d64c3c';
   c.fill();
+
+  // Tia lửa và loé nòng khi đang đánh hàng rào
+  if (ob.flashT > 0 && ob.fireX !== undefined) {
+    const a = Math.min(1, ob.flashT / 0.12);
+    const tipX = cx + Math.cos(ang) * R * 0.95;
+    const tipY = cy + Math.sin(ang) * R * 0.95;
+    c.beginPath();
+    c.moveTo(tipX, tipY);
+    c.lineTo(ob.fireX, ob.fireY);
+    c.strokeStyle = 'rgba(255,200,80,' + (0.8 * a) + ')';
+    c.lineWidth = 2;
+    c.stroke();
+    c.beginPath();
+    c.arc(tipX, tipY, 4 + 3 * a, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(255,235,150,' + a + ')';
+    c.fill();
+    c.beginPath();
+    c.arc(ob.fireX, ob.fireY, 3 + 3 * a, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(255,220,120,' + (0.9 * a) + ')';
+    c.fill();
+  }
 }
+
 
 
 function drawObstacle(c, ob) {
@@ -2335,7 +2437,7 @@ const ENCYCLOPEDIA_HTML = `
     <div class="ov-ency-section">
       <div class="ov-ency-section-title">Drone Của Ta</div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#4fc3f7"></div>
-        <div class="ov-ency-text"><b>Drone thường</b> — nổ bán kính <span class="good">85px</span>, sát thương <span class="good">60</span>. Chết sau 1 phát đạn.</div></div>
+        <div class="ov-ency-text"><b>Drone thường</b> — nổ bán kính <span class="good">100px</span>, sát thương <span class="good">80</span>. Chết sau 1 phát đạn.</div></div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#ffd54f"></div>
         <div class="ov-ency-text"><b>Drone Elite</b> — 50% cơ hội khi phóng. Nhanh hơn, nổ <span class="good">115px</span>, <span class="good">chịu 2 phát đạn</span>.</div></div>
       <div class="ov-ency-item"><div class="ov-ency-dot" style="background:#ff5252"></div>
