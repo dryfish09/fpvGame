@@ -112,6 +112,8 @@ const C = {
   DODGE_STEP_ANGLE: Math.PI / 3,
   BULLET_DODGE_LOOKAHEAD: 0.45,
   BULLET_DODGE_MARGIN: 18,
+  DAY_LENGTH: 90,
+  NIGHT_MAX_DARK: 0.6,
 
   // Trực thăng (mối nguy thứ 2)
   HELI_WAVE_MIN: 4,
@@ -231,6 +233,8 @@ function initState() {
   S.baseRegenT = 0;
   S.fenceDownT = 0;
   S.fence2DownT = 0;
+  S.fires = [];
+  S.smoke = [];
 }
 
 function hurtBase(amount, source) {
@@ -465,6 +469,7 @@ function burstRing(cx, cy, R, colors) {
 function explode(x, y, radius, damageMult) {
   if (damageMult === undefined) damageMult = 1;
   S.explosions.push({ x: x, y: y, r: radius, t: 0, life: 0.45, maxLife: 0.45 });
+  spawnFire(x, y, radius);
   beep(90, 0.3, 'sawtooth', 0.09);
 
   const dmg = C.DRONE_EXPLODE_DAMAGE * damageMult;
@@ -2229,6 +2234,148 @@ function drawDebugMsg(c) {
   c.restore();
 }
 
+// ============================================================
+// HIỆU ỨNG: BÓNG, NGÀY/ĐÊM, LỬA VÀ KHÓI
+// ============================================================
+function nightLevel() {
+  const p = (S.time % C.DAY_LENGTH) / C.DAY_LENGTH;
+  return 0.5 - 0.5 * Math.cos(2 * Math.PI * p);
+}
+
+function drawShadows(c) {
+  c.fillStyle = 'rgba(0,0,0,0.28)';
+  for (let i = 0; i < S.enemies.length; i++) {
+    const e = S.enemies[i];
+    if (e.dead) continue;
+    const ox = e.isHeli ? 12 : 3;
+    const oy = e.isHeli ? 16 : 4;
+    const rx = e.isHeli ? 13 : e.r * 0.95;
+    const ry = e.isHeli ? 9 : e.r * 0.85;
+    c.beginPath();
+    c.ellipse(e.x + ox, e.y + oy, rx, ry, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  for (let i = 0; i < S.drones.length; i++) {
+    const d = S.drones[i];
+    if (d.dead) continue;
+    c.beginPath();
+    c.ellipse(d.x + 3, d.y + 5, d.r + 1, d.r * 0.85, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
+function glowAt(c, x, y, r, rgb, a) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, 'rgba(' + rgb + ',' + (0.55 * a) + ')');
+  g.addColorStop(1, 'rgba(' + rgb + ',0)');
+  c.fillStyle = g;
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fill();
+}
+
+// Lớp tối ban đêm, rồi các đơn vị phát sáng đè lên
+function drawNightLayer(c) {
+  const n = nightLevel();
+  if (n <= 0.01) return;
+  c.save();
+  c.fillStyle = 'rgba(4,8,28,' + (C.NIGHT_MAX_DARK * n) + ')';
+  c.fillRect(0, 0, W, H);
+  c.globalCompositeOperation = 'lighter';
+
+  for (let i = 0; i < S.enemies.length; i++) {
+    const e = S.enemies[i];
+    if (e.dead) continue;
+    const rgb = e.isEnemyDrone ? '255,70,60' : e.isHeli ? '170,230,255' : '255,190,110';
+    glowAt(c, e.x, e.y, e.r * 2.8, rgb, n);
+  }
+  for (let i = 0; i < S.drones.length; i++) {
+    const d = S.drones[i];
+    if (d.dead) continue;
+    glowAt(c, d.x, d.y, d.isElite ? 26 : 18, '160,220,255', n);
+  }
+  for (let i = 0; i < S.bullets.length; i++) {
+    const b = S.bullets[i];
+    glowAt(c, b.x, b.y, 9, '255,200,80', n);
+  }
+  c.restore();
+}
+
+function spawnFire(x, y, radius) {
+  S.fires.push({ x: x, y: y, r: Math.max(18, radius * 0.4), life: 2.2, max: 2.2, smokeT: 0 });
+}
+
+function pushSmoke(x, y, size, life, alpha) {
+  S.smoke.push({
+    x: x, y: y,
+    vx: (Math.random() - 0.5) * 12,
+    vy: -18 - Math.random() * 10,
+    size: size, life: life, max: life, a: alpha
+  });
+}
+
+// Cập nhật lửa, khói từ lửa và khói từ phương tiện hư hại
+function updateSmokeFire(dt) {
+  for (let i = 0; i < S.fires.length; i++) {
+    const f = S.fires[i];
+    f.life -= dt;
+    f.smokeT -= dt;
+    if (f.smokeT <= 0) {
+      f.smokeT = 0.1;
+      pushSmoke(f.x + (Math.random() - 0.5) * f.r * 0.5, f.y, 8 + Math.random() * 6, 3.0, 1);
+    }
+  }
+  S.fires = S.fires.filter(function (f) { return f.life > 0; });
+
+  for (let i = 0; i < S.enemies.length; i++) {
+    const e = S.enemies[i];
+    if (e.dead || e.isEnemyDrone) continue;
+    const isVehicle = e.type === 'tank' || e.type === 'patrol' || e.isHeli;
+    if (!isVehicle || e.hp / e.maxHp >= 0.5) continue;
+    e.smokeT = (e.smokeT || 0) - dt;
+    if (e.smokeT <= 0) {
+      e.smokeT = 0.18;
+      pushSmoke(e.x, e.y - 4, 6, 2.2, 0.6);
+    }
+  }
+
+  for (let i = 0; i < S.smoke.length; i++) {
+    const sm = S.smoke[i];
+    sm.life -= dt;
+    sm.x += sm.vx * dt;
+    sm.y += sm.vy * dt;
+    sm.size += dt * 6;
+  }
+  S.smoke = S.smoke.filter(function (sm) { return sm.life > 0; });
+  if (S.smoke.length > 350) S.smoke = S.smoke.slice(-350);
+}
+
+function drawSmokeFire(c) {
+  for (let i = 0; i < S.smoke.length; i++) {
+    const sm = S.smoke[i];
+    const t = sm.life / sm.max;
+    c.beginPath();
+    c.arc(sm.x, sm.y, sm.size, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(70,72,68,' + (0.5 * t * sm.a) + ')';
+    c.fill();
+  }
+
+  for (let i = 0; i < S.fires.length; i++) {
+    const f = S.fires[i];
+    const t = f.life / f.max;
+    const flick = 0.85 + 0.15 * Math.sin(S.time * 18 + f.x);
+    const R = f.r * (0.5 + 0.5 * t) * flick;
+    c.beginPath();
+    c.arc(f.x, f.y - R * 0.2, R, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(255,100,30,' + (0.55 * t) + ')';
+    c.fill();
+    c.beginPath();
+    c.arc(f.x, f.y - R * 0.25, R * 0.5, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(255,220,120,' + (0.7 * t) + ')';
+    c.fill();
+  }
+}
+
 function draw() {
   drawCityBackground(ctx);
 
@@ -2252,6 +2399,7 @@ function draw() {
   drawFence(ctx);
   drawBase(ctx);
   for (let i = 0; i < S.obstacles.length; i++) drawObstacle(ctx, S.obstacles[i]);
+  drawShadows(ctx);
   for (let i = 0; i < S.enemies.length; i++) if (!S.enemies[i].dead) drawEnemy(ctx, S.enemies[i]);
 
   for (let i = 0; i < S.bullets.length; i++) {
@@ -2294,6 +2442,8 @@ function draw() {
   }
 
   drawSpeedButton(ctx);
+  drawNightLayer(ctx);
+  drawSmokeFire(ctx);
   drawDronePanel(ctx);
 
   if (S.bulletDodgeFlash > 0) {
@@ -2360,6 +2510,7 @@ function update(dt) {
   S.enemies = S.enemies.filter(function (e) { return !e.dead; });
   S.obstacles = S.obstacles.filter(function (ob) { return !(ob.owner === 'enemy' && ob.hp <= 0); });
 
+  updateSmokeFire(dt);
   updateSurvivalUpgrades(dt);
   updateFenceRegen(dt);
   updateFenceRebuild(dt);
