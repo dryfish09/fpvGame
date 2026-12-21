@@ -951,7 +951,7 @@ function healNearbyFort(e, dt) {
 
 function breakFence(which) {
   const R = fenceRadius(which);
-  const colors = which === 'fence2' ? ['#64b5f6', '#4fc3f7', '#fff'] : ['#7fd98a', '#4fc3f7', '#fff'];
+  const colors = which === 'fence2' ? ['#64b5f6', '#a7b67a', '#fff'] : ['#7fd98a', '#a7b67a', '#fff'];
   beep(115, 0.4, 'sawtooth', 0.08);
   burstRing(S.base.x, S.base.y, R, colors);
   if (which === 'fence2') S.fence2 = null;
@@ -1239,7 +1239,7 @@ function updateBullets(dt) {
         if (d.hp <= 0) {
           d.dead = true;
           explode(d.x, d.y, d.explodeRadius, 1);
-          addExplosionSmall(d.x, d.y, '#4fc3f7');
+          addExplosionSmall(d.x, d.y, '#a7b67a');
           beep(120, 0.15, 'sawtooth', 0.04);
         } else {
           addExplosionSmall(d.x, d.y, '#ffd54f');
@@ -1512,13 +1512,29 @@ function roundRect(c, x, y, w, h, r) {
   c.closePath();
 }
 
+const CAMO = (function () {
+  const a = [];
+  for (let i = 0; i < 70; i++) a.push({ x: (i * 137) % W, y: (i * 89) % H, r: 16 + (i * 31) % 34, k: i % 3 });
+  return a;
+})();
+
 function drawCityBackground(c) {
-  c.fillStyle = '#14181e';
+  c.fillStyle = '#4b5634';
   c.fillRect(0, 0, W, H);
-  c.fillStyle = '#1c2229';
+  for (let i = 0; i < CAMO.length; i++) {
+    const b = CAMO[i];
+    c.globalAlpha = 0.35;
+    c.fillStyle = b.k === 0 ? '#3e4829' : b.k === 1 ? '#5d6a40' : '#6b5d3c';
+    c.beginPath();
+    c.ellipse(b.x, b.y, b.r, b.r * 0.6, 0.4 * b.k, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+
+  c.fillStyle = '#2e3122';
   for (let y = 0; y < H; y += 90) c.fillRect(0, y, W, 10);
   for (let x = 0; x < W; x += 90) c.fillRect(x, 0, 10, H);
-  c.strokeStyle = 'rgba(200,170,60,0.35)';
+  c.strokeStyle = 'rgba(220,210,150,0.3)';
   c.lineWidth = 2;
   c.setLineDash([12, 12]);
   for (let y = 45; y < H; y += 90) {
@@ -1531,20 +1547,20 @@ function drawCityBackground(c) {
 
   for (let i = 0; i < S.buildings.length; i++) {
     const b = S.buildings[i];
-    c.fillStyle = 'rgba(0,0,0,0.4)';
+    c.fillStyle = 'rgba(0,0,0,0.35)';
     c.fillRect(b.x + 4, b.y + 4, b.w, b.h);
-    c.fillStyle = b.baseColor;
+    c.fillStyle = '#6a6b66';
     c.fillRect(b.x, b.y, b.w, b.h);
-    for (let j = 0; j < b.windows.length; j++) {
-      const w = b.windows[j];
-      c.fillStyle = w.lit ? 'rgba(255,220,120,0.85)' : 'rgba(40,50,65,0.9)';
-      c.fillRect(w.x, w.y, w.w, w.h);
-    }
+    c.strokeStyle = '#3f403c';
+    c.lineWidth = 2;
+    c.strokeRect(b.x, b.y, b.w, b.h);
+    c.fillStyle = '#55564f';
+    c.fillRect(b.x + 6, b.y + 6, b.w - 12, b.h - 12);
   }
 
   for (let i = 0; i < S.cityProps.length; i++) {
     const p = S.cityProps[i];
-    c.fillStyle = 'rgba(60,65,75,0.6)';
+    c.fillStyle = 'rgba(60,58,50,0.7)';
     c.fillRect(p.x, p.y, p.size, p.size * 0.5);
   }
 
@@ -1555,65 +1571,62 @@ function drawCityBackground(c) {
   c.fillRect(0, 0, W, H);
 }
 
-function drawBase(c) {
-  c.beginPath();
-  c.arc(S.base.x, S.base.y, S.base.r, 0, Math.PI * 2);
-  const grad = c.createRadialGradient(S.base.x, S.base.y, 5, S.base.x, S.base.y, S.base.r);
-  grad.addColorStop(0, '#2e7df7');
-  grad.addColorStop(1, '#0d2a4d');
-  c.fillStyle = grad;
-  c.fill();
-  c.strokeStyle = '#4fc3f7';
-  c.lineWidth = 3;
-  c.shadowColor = '#4fc3f7';
-  c.shadowBlur = 18;
-  c.stroke();
-  c.shadowBlur = 0;
 
+function drawBase(c) {
+  const x = S.base.x, y = S.base.y, r = S.base.r;
   c.beginPath();
-  c.arc(S.base.x, S.base.y, S.base.r * 0.4, 0, Math.PI * 2);
-  c.fillStyle = '#e3f2fd';
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fillStyle = '#4a5a36';
   c.fill();
+  c.strokeStyle = '#b9b68a';
+  c.lineWidth = 3;
+  c.stroke();
+
+  c.fillStyle = '#2f3826';
+  c.fillRect(x - r * 0.4, y - r * 0.4, r * 0.8, r * 0.8);
+  c.strokeStyle = '#c9c28a';
+  c.lineWidth = 1.5;
+  c.strokeRect(x - r * 0.4, y - r * 0.4, r * 0.8, r * 0.8);
 
   const hpRatio = Math.max(0, S.baseHP / S.baseMaxHp);
   const barW = 90, barH = 6;
-  const bx = S.base.x - barW / 2, by = S.base.y + S.base.r + 12;
-  c.fillStyle = 'rgba(0,0,0,0.6)';
+  const bx = x - barW / 2, by = y + r + 12;
+  c.fillStyle = '#2b2b2b';
   c.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
-  c.fillStyle = hpRatio > 0.5 ? '#4caf50' : hpRatio > 0.25 ? '#ffb300' : '#ff5252';
+  c.fillStyle = hpRatio > 0.5 ? '#8fa35a' : hpRatio > 0.25 ? '#d9a441' : '#c0392b';
   c.fillRect(bx, by, barW * hpRatio, barH);
 }
 
+
 function drawFence(c) {
-  const drawF = function (f, R, rgb, pulseOff) {
+  const drawF = function (f, R, col, pulseOff) {
     if (!f || f.hp <= 0) return;
     const hpRatio = f.hp / f.maxHp;
     const recentlyHit = (S.time - f.lastDamageTime) < 0.3;
-    const pulse = 0.5 + 0.5 * Math.sin(S.time * 6 + pulseOff);
-    const alpha = recentlyHit ? 0.85 : (0.28 + pulse * 0.10);
+    const pulse = 0.5 + 0.5 * Math.sin(S.time * 4 + pulseOff);
     c.save();
+    c.globalAlpha = recentlyHit ? 1 : 0.5 + pulse * 0.2;
     c.beginPath();
     c.arc(S.base.x, S.base.y, R, 0, Math.PI * 2);
-    c.strokeStyle = recentlyHit ? 'rgba(255,80,80,' + alpha + ')' : 'rgba(' + rgb + ',' + alpha + ')';
+    c.strokeStyle = recentlyHit ? '#c0392b' : col;
     c.lineWidth = 6;
-    c.shadowColor = recentlyHit ? '#ff5252' : 'rgb(' + rgb + ')';
-    c.shadowBlur = 10;
     c.stroke();
-    c.shadowBlur = 0;
 
     const a0 = -Math.PI / 2 - Math.PI * 0.65;
     const a1 = -Math.PI / 2 + Math.PI * 0.65;
+    c.globalAlpha = 1;
     c.beginPath();
     c.arc(S.base.x, S.base.y, R + 8, a0, a0 + (a1 - a0) * hpRatio);
-    c.strokeStyle = hpRatio > 0.5 ? '#4caf50' : hpRatio > 0.25 ? '#ffb300' : '#ff5252';
-    c.lineWidth = 5;
-    c.lineCap = 'round';
+    c.strokeStyle = hpRatio > 0.5 ? '#8fa35a' : hpRatio > 0.25 ? '#d9a441' : '#c0392b';
+    c.lineWidth = 4;
+    c.lineCap = 'butt';
     c.stroke();
     c.restore();
   };
-  drawF(S.fence2, fenceRadius('fence2'), '100,181,246', 1);
-  drawF(S.fence, fenceRadius('fence'), '127,217,138', 0);
+  drawF(S.fence2, fenceRadius('fence2'), '#c2b47a', 1);
+  drawF(S.fence, fenceRadius('fence'), '#9fb06a', 0);
 }
+
 
 function drawAimMarker(c) {
   if (!S.aimMarker) return;
@@ -1673,25 +1686,25 @@ function drawHeli(c, e) {
   c.save();
   c.translate(e.x, e.y);
   c.rotate(e.angle);
-  c.fillStyle = '#37474f';
+  c.fillStyle = '#2f3a2c';
   c.fillRect(-22, -2, 14, 4);
   c.beginPath();
   c.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2);
-  c.fillStyle = '#546e7a';
+  c.fillStyle = '#3f4a3a';
   c.fill();
   c.strokeStyle = 'rgba(0,0,0,0.6)';
   c.lineWidth = 1.5;
   c.stroke();
   c.beginPath();
   c.ellipse(6, 0, 4, 5, 0, 0, Math.PI * 2);
-  c.fillStyle = '#4dd0e1';
+  c.fillStyle = '#8fa3ad';
   c.fill();
   c.restore();
 
   c.save();
   c.translate(e.x, e.y);
   c.rotate(e.rotorPhase);
-  c.strokeStyle = 'rgba(230,240,245,0.8)';
+  c.strokeStyle = 'rgba(217,217,200,0.8)';
   c.lineWidth = 2;
   c.beginPath();
   c.moveTo(-26, 0); c.lineTo(26, 0);
@@ -1702,10 +1715,11 @@ function drawHeli(c, e) {
   if (hpRatio < 1) {
     c.fillStyle = 'rgba(0,0,0,0.5)';
     c.fillRect(e.x - 16, e.y - 26, 32, 3);
-    c.fillStyle = '#ff5252';
+    c.fillStyle = '#c0392b';
     c.fillRect(e.x - 16, e.y - 26, 32 * hpRatio, 3);
   }
 }
+
 
 function drawTank(c, e) {
   const ang = Math.atan2(S.base.y - e.y, S.base.x - e.x);
@@ -1713,26 +1727,22 @@ function drawTank(c, e) {
   c.translate(e.x, e.y);
   c.rotate(ang);
 
-  // Xích hai bên
-  c.fillStyle = '#2b2b2b';
+  c.fillStyle = '#1f2220';
   c.fillRect(-e.r - 4, -e.r + 2, e.r * 2 + 8, 6);
   c.fillRect(-e.r - 4, e.r - 8, e.r * 2 + 8, 6);
 
-  // Thân
-  c.fillStyle = e.color;
+  c.fillStyle = '#4f5340';
+  c.fillRect(-e.r, -e.r + 4, e.r * 2, e.r * 2 - 8);
   c.strokeStyle = 'rgba(0,0,0,0.7)';
   c.lineWidth = 2;
-  c.fillRect(-e.r, -e.r + 4, e.r * 2, e.r * 2 - 8);
   c.strokeRect(-e.r, -e.r + 4, e.r * 2, e.r * 2 - 8);
 
-  // Nòng pháo hướng về căn cứ
-  c.fillStyle = '#263238';
+  c.fillStyle = '#1c1f1a';
   c.fillRect(0, -3, e.r + 10, 6);
 
-  // Tháp pháo
   c.beginPath();
   c.arc(0, 0, e.r * 0.45, 0, Math.PI * 2);
-  c.fillStyle = '#4a3a6b';
+  c.fillStyle = '#5f6650';
   c.fill();
   c.stroke();
   c.restore();
@@ -1740,47 +1750,48 @@ function drawTank(c, e) {
   const hpRatio = Math.max(0, e.hp / e.maxHp);
   c.fillStyle = 'rgba(0,0,0,0.5)';
   c.fillRect(e.x - e.r, e.y - e.r - 8, e.r * 2, 3);
-  c.fillStyle = '#ff5252';
+  c.fillStyle = '#c0392b';
   c.fillRect(e.x - e.r, e.y - e.r - 8, e.r * 2 * hpRatio, 3);
 }
+
+
+const MIL_COLOR = { grunt: '#6d5f3a', tank: '#4f5340', sniper: '#3e4a3a', jammer: '#5e6e7a', patrol: '#7a6f4f' };
 
 function drawEnemy(c, e) {
   if (e.isEnemyDrone) { drawEnemyDrone(c, e); return; }
   if (e.isHeli) { drawHeli(c, e); return; }
   if (e.type === 'tank') { drawTank(c, e); return; }
 
+  const col = MIL_COLOR[e.type] || '#6d5f3a';
   c.beginPath();
   c.arc(e.x, e.y, e.r, 0, Math.PI * 2);
-  c.fillStyle = e.color;
-  c.shadowColor = e.color;
-  c.shadowBlur = 10;
+  c.fillStyle = col;
   c.fill();
-  c.shadowBlur = 0;
-  c.strokeStyle = 'rgba(0,0,0,0.5)';
+  c.strokeStyle = 'rgba(0,0,0,0.6)';
   c.lineWidth = 2;
   c.stroke();
 
-  c.fillStyle = '#000';
-  if (e.type === 'tank') {
-    c.fillRect(e.x - e.r * 0.35, e.y - e.r * 0.35, e.r * 0.7, e.r * 0.7);
-  } else if (e.type === 'sniper') {
+  if (e.type === 'sniper') {
     c.beginPath();
-    c.arc(e.x, e.y, e.r * 0.25, 0, Math.PI * 2);
+    c.arc(e.x, e.y, e.r * 0.3, 0, Math.PI * 2);
+    c.fillStyle = '#1c201a';
     c.fill();
-  } else if (e.type === 'patrol') {
-    c.fillRect(e.x - e.r * 0.5, e.y - e.r * 0.5, e.r, e.r);
   } else if (e.type === 'jammer') {
-    c.strokeStyle = '#000';
-    c.lineWidth = 2;
+    c.strokeStyle = '#c7d3d9';
+    c.lineWidth = 1.2;
     for (let i = 1; i <= 2; i++) {
       c.beginPath();
       c.arc(e.x, e.y, e.r * 0.3 * i, 0, Math.PI * 2);
       c.stroke();
     }
+  } else if (e.type === 'patrol') {
+    c.fillStyle = '#4a4330';
+    c.fillRect(e.x - e.r * 0.5, e.y - e.r * 0.5, e.r, e.r);
   } else {
     const ang = Math.atan2(S.base.y - e.y, S.base.x - e.x);
     c.beginPath();
-    c.arc(e.x + Math.cos(ang) * e.r * 0.4, e.y + Math.sin(ang) * e.r * 0.4, e.r * 0.25, 0, Math.PI * 2);
+    c.arc(e.x + Math.cos(ang) * e.r * 0.4, e.y + Math.sin(ang) * e.r * 0.4, e.r * 0.3, 0, Math.PI * 2);
+    c.fillStyle = '#2a2e24';
     c.fill();
   }
 
@@ -1788,10 +1799,11 @@ function drawEnemy(c, e) {
   if (hpRatio < 1) {
     c.fillStyle = 'rgba(0,0,0,0.5)';
     c.fillRect(e.x - e.r, e.y - e.r - 8, e.r * 2, 3);
-    c.fillStyle = '#ff5252';
+    c.fillStyle = '#c0392b';
     c.fillRect(e.x - e.r, e.y - e.r - 8, e.r * 2 * hpRatio, 3);
   }
 }
+
 
 // Vẽ cánh quạt đang quay
 function drawRotors(c, corners, phase, rotorR, spinLen, spinColor) {
@@ -1817,15 +1829,16 @@ function drawEnemyDrone(c, e) {
     const alpha = t.life / 0.45;
     c.beginPath();
     c.arc(t.x, t.y, 2.5 * alpha, 0, Math.PI * 2);
-    c.fillStyle = 'rgba(255,80,80,' + (alpha * 0.45) + ')';
+    c.fillStyle = 'rgba(181,69,47,' + (alpha * 0.5) + ')';
     c.fill();
   }
 
+  const col = e.isSuicidal ? '#e0281a' : '#b5452f';
   c.save();
   c.translate(e.x, e.y);
   c.rotate(e.angle);
 
-  c.strokeStyle = e.color;
+  c.strokeStyle = col;
   c.lineWidth = 1.5;
   c.beginPath();
   c.moveTo(-3, -3); c.lineTo(-6, -7);
@@ -1838,26 +1851,24 @@ function drawEnemyDrone(c, e) {
   c.moveTo(9, 0); c.lineTo(3, -4); c.lineTo(-5, -4);
   c.lineTo(-8, 0); c.lineTo(-5, 4); c.lineTo(3, 4);
   c.closePath();
-  c.fillStyle = e.color;
-  c.shadowColor = e.color;
-  c.shadowBlur = 10;
+  c.fillStyle = col;
   c.fill();
-  c.shadowBlur = 0;
-  c.strokeStyle = 'rgba(0,0,0,0.6)';
+  c.strokeStyle = '#2a1410';
   c.lineWidth = 1.2;
   c.stroke();
 
-  drawRotors(c, [[-6, -7], [-6, 7], [6, -6], [6, 6]], e.rotorPhase, 2.8, 2.6, 'rgba(255,220,220,0.9)');
+  drawRotors(c, [[-6, -7], [-6, 7], [6, -6], [6, 6]], e.rotorPhase, 2.8, 2.6, 'rgba(240,220,210,0.9)');
   c.restore();
 
   const hpRatio = Math.max(0, e.hp / e.maxHp);
   if (hpRatio < 1) {
     c.fillStyle = 'rgba(0,0,0,0.5)';
     c.fillRect(e.x - e.r - 2, e.y - e.r - 8, e.r * 2 + 4, 3);
-    c.fillStyle = '#ff5252';
+    c.fillStyle = '#c0392b';
     c.fillRect(e.x - e.r - 2, e.y - e.r - 8, (e.r * 2 + 4) * hpRatio, 3);
   }
 }
+
 
 function drawDrone(c, d) {
   for (let i = 0; i < d.trail.length; i++) {
@@ -1867,24 +1878,23 @@ function drawDrone(c, d) {
     c.beginPath();
     c.arc(t.x, t.y, 3 * alpha, 0, Math.PI * 2);
     c.fillStyle = d.jammed
-      ? 'rgba(77,208,225,' + (alpha * 0.5) + ')'
-      : d.isElite ? 'rgba(255,213,79,' + (alpha * 0.55) + ')'
-      : 'rgba(79,195,247,' + (alpha * 0.4) + ')';
+      ? 'rgba(138,127,176,' + (alpha * 0.5) + ')'
+      : d.isElite ? 'rgba(214,194,90,' + (alpha * 0.55) + ')'
+      : 'rgba(167,182,122,' + (alpha * 0.4) + ')';
     c.fill();
   }
 
   c.beginPath();
   c.arc(d.tx, d.ty, 4, 0, Math.PI * 2);
-  c.strokeStyle = 'rgba(79,195,247,0.5)';
+  c.strokeStyle = 'rgba(167,182,122,0.5)';
   c.lineWidth = 1.5;
   c.stroke();
 
   c.save();
   c.translate(d.x, d.y);
   c.rotate(d.angle);
-  const mainColor = d.hitFlash > 0 ? '#fff' : (d.jammed ? '#b39ddb' : d.isElite ? '#ffd54f' : '#4fc3f7');
+  const mainColor = d.hitFlash > 0 ? '#ffffff' : (d.jammed ? '#8a7fb0' : d.isElite ? '#d6c25a' : '#a7b67a');
 
-  // Cánh (nối thân với rotor)
   c.strokeStyle = mainColor;
   c.lineWidth = 1.5;
   c.beginPath();
@@ -1894,39 +1904,34 @@ function drawDrone(c, d) {
   c.moveTo(4, 3);   c.lineTo(7, 7);
   c.stroke();
 
-  // Thân
   c.beginPath();
   c.moveTo(10, 0); c.lineTo(4, -4); c.lineTo(-6, -4);
   c.lineTo(-9, 0); c.lineTo(-6, 4); c.lineTo(4, 4);
   c.closePath();
   c.fillStyle = mainColor;
-  c.shadowColor = mainColor;
-  c.shadowBlur = 10;
   c.fill();
-  c.shadowBlur = 0;
-  c.strokeStyle = 'rgba(0,20,40,0.6)';
+  c.strokeStyle = '#1f241a';
   c.lineWidth = 1.2;
   c.stroke();
 
-  // Rotor đang quay
-  drawRotors(c, [[-7, -8], [-7, 8], [7, -7], [7, 7]], d.rotorPhase, 3.2, 3, 'rgba(230,245,255,0.9)');
+  drawRotors(c, [[-7, -8], [-7, 8], [7, -7], [7, 7]], d.rotorPhase, 3.2, 3, 'rgba(230,240,225,0.9)');
 
   if (d.isElite) {
     c.beginPath();
     c.arc(0, 0, 13, 0, Math.PI * 2);
-    c.strokeStyle = 'rgba(255,213,79,0.6)';
+    c.strokeStyle = 'rgba(214,194,90,0.7)';
     c.lineWidth = 1.5;
     c.stroke();
   }
   if (d.maxHp > 1) {
-    const w = 22, h = 3;
     c.fillStyle = 'rgba(0,0,0,0.6)';
-    c.fillRect(-w / 2, -20, w, h);
-    c.fillStyle = '#ffd54f';
-    c.fillRect(-w / 2, -20, w * (d.hp / d.maxHp), h);
+    c.fillRect(-11, -20, 22, 3);
+    c.fillStyle = '#d6c25a';
+    c.fillRect(-11, -20, 22 * (d.hp / d.maxHp), 3);
   }
   c.restore();
 }
+
 
 // Tháp súng nhìn từ trên: đế tròn, bao cát quanh viền, bệ xoay, hai nòng và đèn đỏ
 function drawTower(c, ob) {
@@ -1934,51 +1939,47 @@ function drawTower(c, ob) {
   const R = ob.w / 2;
   const ang = Math.atan2(S.base.y - cy, S.base.x - cx);
 
-  // Đế bê tông
   c.beginPath();
   c.arc(cx, cy, R, 0, Math.PI * 2);
-  c.fillStyle = '#4a4a4a';
+  c.fillStyle = '#4b4f44';
   c.fill();
   c.strokeStyle = 'rgba(0,0,0,0.6)';
   c.lineWidth = 2;
   c.stroke();
 
-  // Bao cát quanh viền
   for (let k = 0; k < 10; k++) {
     const a = (k / 10) * Math.PI * 2;
     c.beginPath();
     c.arc(cx + Math.cos(a) * R * 0.82, cy + Math.sin(a) * R * 0.82, R * 0.2, 0, Math.PI * 2);
-    c.fillStyle = '#b8945a';
+    c.fillStyle = '#8a7550';
     c.fill();
     c.strokeStyle = 'rgba(0,0,0,0.4)';
     c.lineWidth = 1;
     c.stroke();
   }
 
-  // Hai nòng súng hướng về căn cứ
   c.save();
   c.translate(cx, cy);
   c.rotate(ang);
-  c.fillStyle = '#2c2c2c';
+  c.fillStyle = '#1f211d';
   c.fillRect(0, -R * 0.28, R * 0.95, R * 0.14);
   c.fillRect(0, R * 0.14, R * 0.95, R * 0.14);
   c.restore();
 
-  // Bệ xoay
   c.beginPath();
   c.arc(cx, cy, R * 0.5, 0, Math.PI * 2);
-  c.fillStyle = '#3e3424';
+  c.fillStyle = '#3a3f35';
   c.fill();
-  c.strokeStyle = '#ff8a65';
+  c.strokeStyle = '#6b6f60';
   c.lineWidth = 1.5;
   c.stroke();
 
-  // Đèn cảnh báo
   c.beginPath();
   c.arc(cx, cy, R * 0.18, 0, Math.PI * 2);
-  c.fillStyle = '#ff5252';
+  c.fillStyle = '#d64c3c';
   c.fill();
 }
+
 
 function drawObstacle(c, ob) {
   if (ob.owner === 'enemy') {
@@ -1996,14 +1997,14 @@ function drawObstacle(c, ob) {
       c.fill();
       c.beginPath();
       c.arc(cx, cy, R, 0, Math.PI * 2);
-      c.fillStyle = '#6b5b3e';
+      c.fillStyle = '#8a7550';
       c.fill();
       c.strokeStyle = 'rgba(0,0,0,0.6)';
       c.lineWidth = 2;
       c.stroke();
       c.beginPath();
       c.arc(cx, cy, R * 0.55, 0, Math.PI * 2);
-      c.strokeStyle = 'rgba(0,0,0,0.35)';
+      c.strokeStyle = '#6e5c3e';
       c.lineWidth = 1.5;
       c.stroke();
     }
@@ -2011,46 +2012,36 @@ function drawObstacle(c, ob) {
     const ratio = Math.max(0, ob.hp / ob.maxHp);
     c.fillStyle = 'rgba(0,0,0,0.6)';
     c.fillRect(ob.x, ob.y - 6, ob.w, 3);
-    c.fillStyle = ob.building ? '#90caf9' : '#ffb300';
+    c.fillStyle = ob.building ? '#9fb06a' : '#d9a441';
     c.fillRect(ob.x, ob.y - 6, ob.w * ratio, 3);
     c.restore();
     return;
   }
 
   if (ob.hp <= 0) {
-    c.fillStyle = 'rgba(50,55,62,0.5)';
+    c.fillStyle = '#4a4c46';
     c.fillRect(ob.x, ob.y, ob.w, ob.h);
     return;
   }
   c.fillStyle = 'rgba(0,0,0,0.5)';
   c.fillRect(ob.x + 3, ob.y + 3, ob.w, ob.h);
-  c.fillStyle = '#5a6068';
+  c.fillStyle = '#6c6e68';
   c.fillRect(ob.x, ob.y, ob.w, ob.h);
-  c.save();
-  c.beginPath();
-  c.rect(ob.x, ob.y, ob.w, ob.h);
-  c.clip();
-  for (let i = -ob.h; i < ob.w + ob.h; i += 14) {
-    c.fillStyle = '#d4a017';
-    c.beginPath();
-    c.moveTo(ob.x + i, ob.y);
-    c.lineTo(ob.x + i + 7, ob.y);
-    c.lineTo(ob.x + i + 7 + ob.h, ob.y + ob.h);
-    c.lineTo(ob.x + i + ob.h, ob.y + ob.h);
-    c.closePath();
-    c.fill();
-  }
-  c.restore();
-  c.strokeStyle = 'rgba(0,0,0,0.6)';
+  c.fillStyle = '#8a8c85';
+  c.fillRect(ob.x, ob.y, ob.w, 3);
+  c.fillStyle = '#55564f';
+  for (let k = 1; k <= 2; k++) c.fillRect(ob.x + (ob.w * k) / 3 - 1, ob.y, 2, ob.h);
+  c.strokeStyle = '#3f403c';
   c.lineWidth = 2;
   c.strokeRect(ob.x, ob.y, ob.w, ob.h);
 }
+
 
 function drawDronePanel(c) {
   const x0 = 16, y0 = H - 78;
   const panelW = 230, panelH = 62;
   c.fillStyle = 'rgba(8,18,28,0.72)';
-  c.strokeStyle = 'rgba(79,195,247,0.35)';
+  c.strokeStyle = 'rgba(167,182,122,0.35)';
   c.lineWidth = 1.5;
   roundRect(c, x0, y0, panelW, panelH, 8);
   c.fill();
@@ -2071,13 +2062,13 @@ function drawDronePanel(c) {
     c.fillText('NÉ ĐẠN', x0 + 76, y0 + 16);
   }
   if (S.dodgeUnlocked) {
-    c.fillStyle = '#4fc3f7';
+    c.fillStyle = '#a7b67a';
     c.font = 'bold 10px sans-serif';
     c.fillText('LÁCH', x0 + (S.bulletDodgeUnlocked ? 118 : 76), y0 + 16);
   }
 
   const avail = Math.floor(S.dronesAvailable);
-  c.fillStyle = '#4fc3f7';
+  c.fillStyle = '#a7b67a';
   c.font = 'bold 20px sans-serif';
   c.fillText(String(avail), x0 + 12, y0 + 40);
   c.fillStyle = '#5c7f95';
@@ -2091,13 +2082,13 @@ function drawDronePanel(c) {
     c.beginPath();
     c.arc(cx, cy, 5, 0, Math.PI * 2);
     if (i < avail) {
-      c.fillStyle = '#4fc3f7';
-      c.shadowColor = '#4fc3f7';
+      c.fillStyle = '#a7b67a';
+      c.shadowColor = '#a7b67a';
       c.shadowBlur = 8;
       c.fill();
       c.shadowBlur = 0;
     } else {
-      c.fillStyle = 'rgba(79,195,247,0.15)';
+      c.fillStyle = 'rgba(167,182,122,0.15)';
       c.fill();
     }
   }
@@ -2109,7 +2100,7 @@ function drawDronePanel(c) {
   c.fill();
   const ratio = S.dronesAvailable >= S.droneMax ? 1 : Math.min(1, S.droneRegen / C.DRONE_REGEN_TIME);
   if (ratio > 0) {
-    c.fillStyle = S.dronesAvailable >= S.droneMax ? '#4caf50' : '#4fc3f7';
+    c.fillStyle = S.dronesAvailable >= S.droneMax ? '#4caf50' : '#a7b67a';
     roundRect(c, barX, barY, barW * ratio, barH, 3);
     c.fill();
   }
@@ -2146,8 +2137,8 @@ function draw() {
     const pulse = 0.5 + 0.5 * Math.sin(S.time * 6 + e.x);
     const r = e.jamRadius * (0.95 + pulse * 0.05);
     const jg = ctx.createRadialGradient(e.x, e.y, 10, e.x, e.y, r);
-    jg.addColorStop(0, 'rgba(77,208,225,' + (0.14 + pulse * 0.06) + ')');
-    jg.addColorStop(1, 'rgba(77,208,225,0)');
+    jg.addColorStop(0, 'rgba(190,180,120,' + (0.14 + pulse * 0.06) + ')');
+    jg.addColorStop(1, 'rgba(190,180,120,0)');
     ctx.fillStyle = jg;
     ctx.beginPath();
     ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
