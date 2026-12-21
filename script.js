@@ -143,7 +143,7 @@ const C = {
   // Tăng tốc drone thường
   SPEED_UPGRADE_NEED: 300,
   SPEED_UPGRADE_COST: 200,
-  SPEED_UPGRADE_MULT: 1.25,
+  SPEED_UPGRADE_MULT: 1.08,
   SPEED_BTN_X: 258,
   SPEED_BTN_Y: 562,
   SPEED_BTN_W: 170,
@@ -152,11 +152,41 @@ const C = {
   // Nâng damage drone ta
   DMG_UPGRADE_NEED: 200,
   DMG_UPGRADE_COST: 100,
-  DMG_UPGRADE_MULT: 1.25,
+  DMG_UPGRADE_MULT: 1.12,
   DMG_BTN_X: 438,
   DMG_BTN_Y: 562,
   DMG_BTN_W: 170,
   DMG_BTN_H: 38,
+
+  // Cap nâng cấp drone ta
+  SPEED_UPGRADE_CAP: 11,
+  DMG_UPGRADE_CAP: 11,
+  DRONE_SPEED_MAX: 620,
+
+  // Lính phun lửa
+  FLAMER_WAVE_MIN: 40,
+  FLAMER_WAVE_STEP: 20,
+  FLAMER_HP: 90,
+  FLAMER_SHIELD_HITS: 2,
+  FLAMER_R: 15,
+  FLAMER_SPEED: 26,
+  FLAMER_RANGE: 120,
+  FLAMER_BASE_DPS: 12,
+  FLAMER_FENCE_DPS: 30,
+  FLAMER_SCORE: 60,
+
+  // Radar
+  RADAR_WAVE_MIN: 80,
+  RADAR_WAVE_STEP: 20,
+  RADAR_HP: 160,
+  RADAR_R: 18,
+  RADAR_JAM_RADIUS: 260,
+  RADAR_JAM_STRENGTH: 320,
+  RADAR_MISSILE_INTERVAL: 7,
+  RADAR_MISSILE_SPEED: 210,
+  RADAR_MISSILE_TURN: 2.2,
+  RADAR_MISSILE_LIFE: 8,
+  RADAR_SCORE: 120,
 };
 
 const PATROL_ROUTE = [
@@ -246,6 +276,8 @@ function initState() {
   S.smoke = [];
   S.dmgLevel = 0;
   S.bgCanvas = null;
+  S.missiles = [];
+  S.specialDone = {};
 }
 
 function hurtBase(amount, source) {
@@ -493,6 +525,13 @@ function explode(x, y, radius, damageMult) {
     const e = S.enemies[i];
     if (e.dead) continue;
     if (Math.hypot(e.x - x, e.y - y) < radius + e.r) {
+      // Khiên: mỗi vụ nổ trúng tốn một đòn, bất kể damage
+      if (e.shield > 0) {
+        e.shield -= 1;
+        addExplosionSmall(e.x, e.y, '#7fb3d5');
+        beep(520, 0.08, 'triangle', 0.04);
+        continue;
+      }
       e.hp -= dmg;
       if (e.hp <= 0) {
         e.dead = true;
@@ -503,6 +542,14 @@ function explode(x, y, radius, damageMult) {
     }
   }
   if (changed) updateHUD();
+
+  for (let i = 0; i < S.missiles.length; i++) {
+    const m = S.missiles[i];
+    if (!m.dead && Math.hypot(m.x - x, m.y - y) < radius) {
+      m.dead = true;
+      addExplosionSmall(m.x, m.y, '#ffb74d');
+    }
+  }
 
   for (let i = 0; i < S.obstacles.length; i++) {
     const ob = S.obstacles[i];
@@ -530,6 +577,7 @@ function explode(x, y, radius, damageMult) {
     });
   }
 }
+
 
 // ============================================================
 // ĐỊCH: LÍNH LANG THANG
@@ -1087,6 +1135,8 @@ function updateEnemies(dt) {
     if (e.dead) continue;
     if (e.isEnemyDrone) updateEnemyDrone(e, dt);
     else if (e.isHeli) updateHeli(e, dt);
+    else if (e.isFlamer) updateFlamer(e, dt);
+    else if (e.isRadar) updateRadar(e, dt);
     else if (e.isPatrol) updatePatrol(e, dt);
     else updateGround(e, dt);
   }
@@ -1124,7 +1174,7 @@ function launchDrone(tx, ty) {
   const startY = S.base.y + Math.sin(angle) * (S.base.r + 6);
 
   const isElite = emergency || Math.random() < C.ELITE_CHANCE;
-  const speed = isElite ? C.PLAYER_DRONE_SPEED * C.ELITE_SPEED_MULT : C.PLAYER_DRONE_SPEED * Math.pow(C.SPEED_UPGRADE_MULT, S.speedLevel || 0);
+  const speed = Math.min(C.DRONE_SPEED_MAX, isElite ? C.PLAYER_DRONE_SPEED * C.ELITE_SPEED_MULT : C.PLAYER_DRONE_SPEED * Math.pow(C.SPEED_UPGRADE_MULT, S.speedLevel || 0));
   const explodeRadius = isElite
     ? C.DRONE_EXPLODE_RADIUS * C.ELITE_RADIUS_MULT
     : C.DRONE_EXPLODE_RADIUS;
@@ -1172,7 +1222,8 @@ function updateDrones(dt) {
     // Đến đích thì nổ
     const dx = d.tx - d.x, dy = d.ty - d.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 6) {
+    const passed = (dx * d.vx + dy * d.vy) < 0;
+    if (dist < Math.max(6, d.speed * dt) || (passed && dist < 40)) {
       explode(d.x, d.y, d.explodeRadius, playerDmgMult());
       d.dead = true;
       continue;
@@ -1333,7 +1384,7 @@ function spawnEnemy() {
   let ground = 0;
   for (let i = 0; i < S.enemies.length; i++) {
     const e = S.enemies[i];
-    if (!e.dead && !e.isEnemyDrone && !e.isPatrol && !e.isHeli) ground++;
+    if (!e.dead && !e.isEnemyDrone && !e.isPatrol && !e.isHeli && !e.isFlamer && !e.isRadar) ground++;
   }
   const maxGround = Math.min(C.GROUND_MAX_CAP, C.GROUND_BASE_MAX + Math.floor(S.wave / 3));
   if (ground >= maxGround) return;
@@ -1513,6 +1564,10 @@ function updateFenceRebuild(dt) {
 function tryBuySpeed(x, y) {
   const b = { x: C.SPEED_BTN_X, y: C.SPEED_BTN_Y, w: C.SPEED_BTN_W, h: C.SPEED_BTN_H };
   if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) return false;
+  if ((S.speedLevel || 0) >= C.SPEED_UPGRADE_CAP) {
+    beep(140, 0.1, 'square', 0.03);
+    return true;
+  }
   if (S.score >= C.SPEED_UPGRADE_NEED) {
     S.score -= C.SPEED_UPGRADE_COST;
     S.speedLevel = (S.speedLevel || 0) + 1;
@@ -1524,10 +1579,12 @@ function tryBuySpeed(x, y) {
   return true;
 }
 
+
 function drawSpeedButton(c) {
   const b = { x: C.SPEED_BTN_X, y: C.SPEED_BTN_Y, w: C.SPEED_BTN_W, h: C.SPEED_BTN_H };
-  const can = S.score >= C.SPEED_UPGRADE_NEED;
   const lv = S.speedLevel || 0;
+  const maxed = lv >= C.SPEED_UPGRADE_CAP;
+  const can = !maxed && S.score >= C.SPEED_UPGRADE_NEED;
   c.save();
   c.fillStyle = can ? 'rgba(255,213,79,0.18)' : 'rgba(8,18,28,0.72)';
   c.strokeStyle = can ? '#ffd54f' : 'rgba(127,168,192,0.4)';
@@ -1538,11 +1595,13 @@ function drawSpeedButton(c) {
   c.textAlign = 'left';
   c.fillStyle = can ? '#ffd54f' : '#7fa8c0';
   c.font = 'bold 11px sans-serif';
-  c.fillText('TĂNG TỐC DRONE (Lv ' + lv + ')', b.x + 10, b.y + 15);
+  c.fillText('TĂNG TỐC DRONE (Lv ' + lv + '/' + C.SPEED_UPGRADE_CAP + ')', b.x + 10, b.y + 15);
   c.font = 'bold 10px sans-serif';
-  c.fillText(can ? 'Bấm: -' + C.SPEED_UPGRADE_COST + ' điểm' : 'Cần ' + C.SPEED_UPGRADE_NEED + ' điểm', b.x + 10, b.y + 29);
+  const line = maxed ? 'ĐÃ ĐẠT MAX' : can ? 'Bấm: -' + C.SPEED_UPGRADE_COST + ' điểm' : 'Cần ' + C.SPEED_UPGRADE_NEED + ' điểm';
+  c.fillText(line, b.x + 10, b.y + 29);
   c.restore();
 }
+
 
 // Hệ số sát thương nổ của drone ta (chỉ áp dụng cho drone ta)
 function playerDmgMult() {
@@ -1552,6 +1611,10 @@ function playerDmgMult() {
 function tryBuyDamage(x, y) {
   const b = { x: C.DMG_BTN_X, y: C.DMG_BTN_Y, w: C.DMG_BTN_W, h: C.DMG_BTN_H };
   if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) return false;
+  if ((S.dmgLevel || 0) >= C.DMG_UPGRADE_CAP) {
+    beep(140, 0.1, 'square', 0.03);
+    return true;
+  }
   if (S.score >= C.DMG_UPGRADE_NEED) {
     S.score -= C.DMG_UPGRADE_COST;
     S.dmgLevel = (S.dmgLevel || 0) + 1;
@@ -1563,10 +1626,12 @@ function tryBuyDamage(x, y) {
   return true;
 }
 
+
 function drawDamageButton(c) {
   const b = { x: C.DMG_BTN_X, y: C.DMG_BTN_Y, w: C.DMG_BTN_W, h: C.DMG_BTN_H };
-  const can = S.score >= C.DMG_UPGRADE_NEED;
   const lv = S.dmgLevel || 0;
+  const maxed = lv >= C.DMG_UPGRADE_CAP;
+  const can = !maxed && S.score >= C.DMG_UPGRADE_NEED;
   c.save();
   c.fillStyle = can ? 'rgba(255,82,82,0.18)' : 'rgba(8,18,28,0.72)';
   c.strokeStyle = can ? '#ff5252' : 'rgba(127,168,192,0.4)';
@@ -1577,11 +1642,13 @@ function drawDamageButton(c) {
   c.textAlign = 'left';
   c.fillStyle = can ? '#ff8a80' : '#7fa8c0';
   c.font = 'bold 11px sans-serif';
-  c.fillText('TĂNG DAMAGE (Lv ' + lv + ')', b.x + 10, b.y + 15);
+  c.fillText('TĂNG DAMAGE (Lv ' + lv + '/' + C.DMG_UPGRADE_CAP + ')', b.x + 10, b.y + 15);
   c.font = 'bold 10px sans-serif';
-  c.fillText(can ? 'Bấm: -' + C.DMG_UPGRADE_COST + ' điểm' : 'Cần ' + C.DMG_UPGRADE_NEED + ' điểm', b.x + 10, b.y + 29);
+  const line = maxed ? 'ĐÃ ĐẠT MAX' : can ? 'Bấm: -' + C.DMG_UPGRADE_COST + ' điểm' : 'Cần ' + C.DMG_UPGRADE_NEED + ' điểm';
+  c.fillText(line, b.x + 10, b.y + 29);
   c.restore();
 }
+
 
 function roundRect(c, x, y, w, h, r) {
   c.beginPath();
@@ -1925,6 +1992,8 @@ const MIL_COLOR = { grunt: '#6d5f3a', tank: '#4f5340', sniper: '#3e4a3a', jammer
 function drawEnemy(c, e) {
   if (e.isEnemyDrone) { drawEnemyDrone(c, e); return; }
   if (e.isHeli) { drawHeli(c, e); return; }
+  if (e.isFlamer) { drawFlamer(c, e); return; }
+  if (e.isRadar) { drawRadar(c, e); return; }
   if (e.type === 'tank') { drawTank(c, e); return; }
   if (e.type === 'patrol') { drawPatrol(c, e); return; }
 
@@ -2318,6 +2387,339 @@ function drawDebugMsg(c) {
 // ============================================================
 // HIỆU ỨNG: BÓNG, NGÀY/ĐÊM, LỬA VÀ KHÓI
 // ============================================================
+function makeFlamer(x, y, hpScale) {
+  return {
+    x: x, y: y, type: 'flamer', isFlamer: true, r: C.FLAMER_R,
+    hp: C.FLAMER_HP * hpScale, maxHp: C.FLAMER_HP * hpScale,
+    shield: C.FLAMER_SHIELD_HITS,
+    speed: C.FLAMER_SPEED + S.wave * 0.2,
+    color: '#5b6038', dead: false,
+    scoreValue: C.FLAMER_SCORE,
+    canShoot: false, shootCooldown: 999, shootRange: 0,
+    flameT: 0, blockT: 0, pauseLeft: 0, buildLeft: 0,
+    state: 'advance', tx: S.base.x, ty: S.base.y
+  };
+}
+
+function makeRadar(x, y, hpScale) {
+  return {
+    x: x, y: y, type: 'radar', isRadar: true, r: C.RADAR_R,
+    hp: C.RADAR_HP * hpScale, maxHp: C.RADAR_HP * hpScale,
+    shield: 0, speed: 0, color: '#4f5340', dead: false,
+    scoreValue: C.RADAR_SCORE,
+    canShoot: false, shootCooldown: 999, shootRange: 0,
+    isJammer: true, jamRadius: C.RADAR_JAM_RADIUS, jamStrength: C.RADAR_JAM_STRENGTH,
+    missileT: C.RADAR_MISSILE_INTERVAL, rotorPhase: 0,
+    blockT: 0, pauseLeft: 0, buildLeft: 0,
+    state: 'wander', tx: x, ty: y
+  };
+}
+
+function spawnEdgePos() {
+  const side = Math.floor(Math.random() * 4);
+  const pad = 30;
+  if (side === 0) return { x: Math.random() * W, y: -pad };
+  if (side === 1) return { x: W + pad, y: Math.random() * H };
+  if (side === 2) return { x: Math.random() * W, y: H + pad };
+  return { x: -pad, y: Math.random() * H };
+}
+
+function nearestDrone(x, y) {
+  let best = null, bd = Infinity;
+  for (let i = 0; i < S.drones.length; i++) {
+    const d = S.drones[i];
+    if (d.dead) continue;
+    const dd = Math.hypot(d.x - x, d.y - y);
+    if (dd < bd) { bd = dd; best = d; }
+  }
+  return best;
+}
+
+// Sinh lính phun lửa (đợt 40, 60, ...) và radar (đợt 80, 100, ...), mỗi đợt một lần
+function spawnSpecial() {
+  if (!S.specialDone) S.specialDone = {};
+  const w = S.wave;
+  const hpScale = 1 + (w - 1) * 0.12;
+
+  if (w >= C.FLAMER_WAVE_MIN && (w - C.FLAMER_WAVE_MIN) % C.FLAMER_WAVE_STEP === 0 && !S.specialDone['f' + w]) {
+    S.specialDone['f' + w] = true;
+    const p = spawnEdgePos();
+    S.enemies.push(makeFlamer(p.x, p.y, hpScale));
+    beep(90, 0.4, 'sawtooth', 0.06);
+  }
+
+  if (w >= C.RADAR_WAVE_MIN && (w - C.RADAR_WAVE_MIN) % C.RADAR_WAVE_STEP === 0 && !S.specialDone['r' + w]) {
+    S.specialDone['r' + w] = true;
+    const a = Math.random() * Math.PI * 2;
+    const dist = fenceRadius('fence2') + 80;
+    const x = Math.max(60, Math.min(W - 60, CENTER.x + Math.cos(a) * dist));
+    const y = Math.max(60, Math.min(H - 60, CENTER.y + Math.sin(a) * dist));
+    S.enemies.push(makeRadar(x, y, hpScale));
+    beep(200, 0.4, 'square', 0.05);
+  }
+}
+
+function spawnFlameParticles(e, ang) {
+  for (let k = 0; k < 2; k++) {
+    const a = ang + (Math.random() - 0.5) * 0.5;
+    const sp = 120 + Math.random() * 120;
+    S.particles.push({
+      x: e.x + Math.cos(ang) * e.r,
+      y: e.y + Math.sin(ang) * e.r,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      life: 0.25 + Math.random() * 0.15,
+      maxLife: 0.4,
+      color: Math.random() < 0.5 ? '#ff7043' : '#ffd54f',
+      size: 2 + Math.random() * 2
+    });
+  }
+}
+
+function updateFlamer(e, dt) {
+  e.flameT = Math.max(0, e.flameT - dt);
+  const dBase = Math.hypot(e.x - S.base.x, e.y - S.base.y);
+  const angB = Math.atan2(S.base.y - e.y, S.base.x - e.x);
+  let burning = false;
+
+  // Thiêu hàng rào khi đứng sát vòng
+  if (S.fence && S.fence.hp > 0 && fenceContact(dBase, fenceRadius('fence'), e.r)) {
+    S.fence.hp -= C.FLAMER_FENCE_DPS * dt;
+    S.fence.lastDamageTime = S.time;
+    logFenceHit('fence', C.FLAMER_FENCE_DPS * dt, 'lính phun lửa');
+    if (S.fence.hp <= 0) { S.fence.hp = 0; breakFence('fence'); }
+    burning = true;
+  }
+  if (S.fence2 && S.fence2.hp > 0 && fenceContact(dBase, fenceRadius('fence2'), e.r)) {
+    S.fence2.hp -= C.FLAMER_FENCE_DPS * dt;
+    S.fence2.lastDamageTime = S.time;
+    logFenceHit('fence2', C.FLAMER_FENCE_DPS * dt, 'lính phun lửa');
+    if (S.fence2.hp <= 0) { S.fence2.hp = 0; breakFence('fence2'); }
+    burning = true;
+  }
+
+  // Phun lửa vào căn cứ khi đủ gần
+  if (dBase < C.FLAMER_RANGE + S.base.r) {
+    hurtBase(C.FLAMER_BASE_DPS * dt, 'lính phun lửa');
+    burning = true;
+  }
+
+  if (burning) {
+    e.flameT = 0.15;
+    spawnFlameParticles(e, angB);
+  }
+
+  // Tiến về căn cứ, đi vòng vật cản, dừng khi bị vòng hàng rào chặn
+  if (dBase > S.base.r + e.r + 18) {
+    const dirs = [angB, angB + 0.9, angB - 0.9];
+    for (let k = 0; k < dirs.length; k++) {
+      const tx = e.x + Math.cos(dirs[k]) * e.speed * dt;
+      const ty = e.y + Math.sin(dirs[k]) * e.speed * dt;
+      if (!hitObstacle(tx, ty, e.r) && !blockedByFence(e, tx, ty)) {
+        e.x = tx;
+        e.y = ty;
+        break;
+      }
+    }
+  }
+}
+
+function updateRadar(e, dt) {
+  e.rotorPhase += dt * 2.2;
+  e.missileT = (e.missileT || C.RADAR_MISSILE_INTERVAL) - dt;
+  if (e.missileT <= 0) {
+    e.missileT = C.RADAR_MISSILE_INTERVAL;
+    const t = nearestDrone(e.x, e.y);
+    if (t) {
+      S.missiles.push({
+        x: e.x, y: e.y,
+        a: Math.atan2(t.y - e.y, t.x - e.x),
+        life: C.RADAR_MISSILE_LIFE,
+        dead: false, trail: []
+      });
+      beep(260, 0.12, 'square', 0.05);
+    }
+  }
+}
+
+function updateMissiles(dt) {
+  for (let i = 0; i < S.missiles.length; i++) {
+    const m = S.missiles[i];
+    if (m.dead) continue;
+    m.life -= dt;
+    if (m.life <= 0) { m.dead = true; continue; }
+
+    const t = nearestDrone(m.x, m.y);
+    if (t) {
+      let diff = Math.atan2(t.y - m.y, t.x - m.x) - m.a;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const maxTurn = C.RADAR_MISSILE_TURN * dt;
+      m.a += Math.max(-maxTurn, Math.min(maxTurn, diff));
+    }
+    m.x += Math.cos(m.a) * C.RADAR_MISSILE_SPEED * dt;
+    m.y += Math.sin(m.a) * C.RADAR_MISSILE_SPEED * dt;
+
+    m.trail.push({ x: m.x, y: m.y, life: 0.35 });
+    if (m.trail.length > 10) m.trail.shift();
+    for (let k = 0; k < m.trail.length; k++) m.trail[k].life -= dt;
+
+    if (t && Math.hypot(t.x - m.x, t.y - m.y) < t.r + 8) {
+      t.dead = true;
+      m.dead = true;
+      explode(m.x, m.y, 40, 0.6);
+    }
+    if (m.x < -120 || m.x > W + 120 || m.y < -120 || m.y > H + 120) m.dead = true;
+  }
+  S.missiles = S.missiles.filter(function (m) { return !m.dead; });
+}
+
+function drawFlamer(c, e) {
+  const angB = Math.atan2(S.base.y - e.y, S.base.x - e.x);
+
+  if (e.shield > 0) {
+    c.beginPath();
+    c.arc(e.x, e.y, e.r + 7, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(127,179,213,0.14)';
+    c.fill();
+    c.strokeStyle = 'rgba(127,179,213,0.9)';
+    c.lineWidth = 2.5;
+    c.setLineDash([8, 4]);
+    c.stroke();
+    c.setLineDash([]);
+  }
+
+  c.save();
+  c.translate(e.x, e.y);
+  c.rotate(angB);
+  if (e.flameT > 0) {
+    c.beginPath();
+    c.moveTo(e.r, -5);
+    c.quadraticCurveTo(e.r + 30, -16, e.r + 60, 0);
+    c.quadraticCurveTo(e.r + 30, 16, e.r, 5);
+    c.closePath();
+    c.fillStyle = 'rgba(255,112,67,0.7)';
+    c.fill();
+    c.beginPath();
+    c.moveTo(e.r, -2.5);
+    c.quadraticCurveTo(e.r + 20, -8, e.r + 36, 0);
+    c.quadraticCurveTo(e.r + 20, 8, e.r, 2.5);
+    c.closePath();
+    c.fillStyle = 'rgba(255,235,150,0.95)';
+    c.fill();
+  }
+  c.fillStyle = '#8a3b2e';
+  c.fillRect(-e.r + 2, -6, 9, 12);
+  c.beginPath();
+  c.arc(0, 0, e.r, 0, Math.PI * 2);
+  c.fillStyle = e.color;
+  c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.6)';
+  c.lineWidth = 1.5;
+  c.stroke();
+  c.beginPath();
+  c.arc(2, 0, 5, 0, Math.PI * 2);
+  c.fillStyle = '#3a3f2e';
+  c.fill();
+  c.stroke();
+  c.strokeStyle = '#2a2e24';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(e.r * 0.4, 0);
+  c.lineTo(e.r + 4, 0);
+  c.stroke();
+  c.restore();
+
+  for (let i = 0; i < e.shield; i++) {
+    c.fillStyle = '#7fb3d5';
+    c.fillRect(e.x - 6 + i * 8, e.y - e.r - 14, 6, 3);
+  }
+  const hpRatio = Math.max(0, e.hp / e.maxHp);
+  c.fillStyle = 'rgba(0,0,0,0.5)';
+  c.fillRect(e.x - e.r, e.y - e.r - 8, e.r * 2, 3);
+  c.fillStyle = '#c0392b';
+  c.fillRect(e.x - e.r, e.y - e.r - 8, e.r * 2 * hpRatio, 3);
+}
+
+function drawRadar(c, e) {
+  c.beginPath();
+  c.arc(e.x, e.y, C.RADAR_JAM_RADIUS, 0, Math.PI * 2);
+  c.strokeStyle = 'rgba(127,179,213,0.22)';
+  c.lineWidth = 1;
+  c.setLineDash([4, 6]);
+  c.stroke();
+  c.setLineDash([]);
+
+  c.save();
+  c.translate(e.x, e.y);
+  c.fillStyle = '#4f5340';
+  c.fillRect(-18, -12, 36, 24);
+  c.strokeStyle = 'rgba(0,0,0,0.6)';
+  c.lineWidth = 1.5;
+  c.strokeRect(-18, -12, 36, 24);
+  c.fillStyle = '#2a3340';
+  c.fillRect(10, -8, 6, 16);
+  c.fillStyle = '#2c2f26';
+  c.fillRect(-16, -20, 12, 4);
+  c.fillRect(4, -20, 12, 4);
+  c.fillStyle = '#d9d9c8';
+  c.fillRect(-14, -19, 8, 2);
+  c.fillRect(6, -19, 8, 2);
+
+  c.save();
+  c.translate(-4, 0);
+  c.rotate(e.rotorPhase);
+  c.beginPath();
+  c.ellipse(0, 0, 8, 5, 0, 0, Math.PI * 2);
+  c.fillStyle = '#aab7bd';
+  c.fill();
+  c.strokeStyle = '#1f211d';
+  c.lineWidth = 0.8;
+  c.stroke();
+  c.restore();
+  c.beginPath();
+  c.arc(-4, 0, 2, 0, Math.PI * 2);
+  c.fillStyle = '#2c2f26';
+  c.fill();
+  c.restore();
+
+  const hpRatio = Math.max(0, e.hp / e.maxHp);
+  c.fillStyle = 'rgba(0,0,0,0.5)';
+  c.fillRect(e.x - e.r, e.y - e.r - 8, e.r * 2, 3);
+  c.fillStyle = '#c0392b';
+  c.fillRect(e.x - e.r, e.y - e.r - 8, e.r * 2 * hpRatio, 3);
+}
+
+function drawMissiles(c) {
+  for (let i = 0; i < S.missiles.length; i++) {
+    const m = S.missiles[i];
+    for (let k = 0; k < m.trail.length; k++) {
+      const t = m.trail[k];
+      if (t.life <= 0) continue;
+      c.beginPath();
+      c.arc(t.x, t.y, 2.5, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(200,200,190,' + (t.life / 0.35 * 0.5) + ')';
+      c.fill();
+    }
+    c.save();
+    c.translate(m.x, m.y);
+    c.rotate(m.a);
+    c.beginPath();
+    c.moveTo(8, 0);
+    c.lineTo(-5, -3.5);
+    c.lineTo(-5, 3.5);
+    c.closePath();
+    c.fillStyle = '#d9d9c8';
+    c.fill();
+    c.strokeStyle = '#2a1410';
+    c.lineWidth = 1;
+    c.stroke();
+    c.fillStyle = '#ff7043';
+    c.fillRect(-9, -1.5, 4, 3);
+    c.restore();
+  }
+}
+
 function nightLevel() {
   const p = (S.time % C.DAY_LENGTH) / C.DAY_LENGTH;
   return 0.5 - 0.5 * Math.cos(2 * Math.PI * p);
@@ -2540,6 +2942,7 @@ function draw() {
   drawDamageButton(ctx);
   drawNightLayer(ctx);
   drawSmokeFire(ctx);
+  drawMissiles(ctx);
   drawDronePanel(ctx);
 
   if (S.bulletDodgeFlash > 0) {
@@ -2580,6 +2983,8 @@ function update(dt) {
   updateDroneRegen(dt);
   updateWave(dt);
   updateBuildingForts(dt);
+  spawnSpecial();
+  updateMissiles(dt);
   updateTowers(dt);
   updateEnemies(dt);
   updateDrones(dt);
@@ -2822,7 +3227,8 @@ function buildSnapshot() {
       slotsUnlocked: S.slotsUnlocked, dodgeUnlocked: S.dodgeUnlocked,
       bulletDodgeUnlocked: S.bulletDodgeUnlocked,
       speedLevel: S.speedLevel || 0,
-      dmgLevel: S.dmgLevel || 0
+      dmgLevel: S.dmgLevel || 0,
+      specialDone: S.specialDone || {}
     }
   };
 }
