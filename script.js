@@ -112,7 +112,8 @@ const C = {
   DODGE_STEP_ANGLE: Math.PI / 3,
   BULLET_DODGE_LOOKAHEAD: 0.45,
   BULLET_DODGE_MARGIN: 18,
-  DAY_LENGTH: 90,
+  DAY_LENGTH: 120,
+  DAY_FADE: 8,
   NIGHT_MAX_DARK: 0.6,
 
   // Trực thăng (mối nguy thứ 2)
@@ -201,6 +202,10 @@ const C = {
   ED_ELITE_FENCE_MULT: 2,
   ED_ELITE_BLAST_MULT: 1.5,
   ED_ELITE_SCORE: 40,
+
+  // Cân bằng vụ nổ
+  SHOT_DOWN_DMG_MULT: 0.5,
+  BLAST_MIN_FALLOFF: 0.25,
 };
 
 const PATROL_ROUTE = [
@@ -538,7 +543,9 @@ function explode(x, y, radius, damageMult) {
   for (let i = 0; i < S.enemies.length; i++) {
     const e = S.enemies[i];
     if (e.dead) continue;
-    if (Math.hypot(e.x - x, e.y - y) < radius + e.r) {
+    const dist = Math.hypot(e.x - x, e.y - y);
+    const reach = radius + e.r;
+    if (dist < reach) {
       // Khiên: mỗi vụ nổ trúng tốn một đòn, bất kể damage
       if (e.shield > 0) {
         e.shield -= 1;
@@ -546,7 +553,9 @@ function explode(x, y, radius, damageMult) {
         beep(520, 0.08, 'triangle', 0.04);
         continue;
       }
-      e.hp -= dmg;
+      // Càng xa tâm nổ, damage càng yếu
+      const fall = Math.max(C.BLAST_MIN_FALLOFF, 1 - (1 - C.BLAST_MIN_FALLOFF) * (dist / reach));
+      e.hp -= dmg * fall;
       if (e.hp <= 0) {
         e.dead = true;
         S.score += e.scoreValue || 10;
@@ -591,6 +600,7 @@ function explode(x, y, radius, damageMult) {
     });
   }
 }
+
 
 
 // ============================================================
@@ -1354,7 +1364,8 @@ function updateBullets(dt) {
         b.life = 0;
         if (d.hp <= 0) {
           d.dead = true;
-          explode(d.x, d.y, d.explodeRadius, playerDmgMult());
+          // Bị bắn rơi: vẫn nổ nhưng chỉ gây một nửa damage
+          explode(d.x, d.y, d.explodeRadius, playerDmgMult() * C.SHOT_DOWN_DMG_MULT);
           beep(120, 0.15, 'sawtooth', 0.04);
         } else {
           addExplosionSmall(d.x, d.y, '#ffd54f');
@@ -1367,6 +1378,7 @@ function updateBullets(dt) {
   S.bullets = S.bullets.filter(function (b) { return b.life > 0; });
   S.drones = S.drones.filter(function (d) { return !d.dead; });
 }
+
 
 
 // ============================================================
@@ -1621,15 +1633,19 @@ function drawSpeedButton(c) {
   const lv = S.speedLevel || 0;
   const maxed = lv >= C.SPEED_UPGRADE_CAP;
   const can = !maxed && S.score >= speedNeed();
+  const n = nightLevel();
   c.save();
-  c.fillStyle = can ? 'rgba(255,213,79,0.18)' : 'rgba(8,18,28,0.72)';
-  c.strokeStyle = can ? '#ffd54f' : 'rgba(127,168,192,0.4)';
-  c.lineWidth = 1.5;
+  c.shadowColor = can ? '#ffd54f' : '#7fb3d5';
+  c.shadowBlur = can ? 8 + 14 * n : 4 + 10 * n;
+  c.fillStyle = can ? 'rgba(255,213,79,' + (0.18 + 0.12 * n) + ')' : 'rgba(8,18,28,' + (0.72 + 0.2 * n) + ')';
+  c.strokeStyle = can ? '#ffd54f' : 'rgba(150,190,215,' + (0.4 + 0.5 * n) + ')';
+  c.lineWidth = 1.5 + n;
   roundRect(c, b.x, b.y, b.w, b.h, 8);
   c.fill();
   c.stroke();
+  c.shadowBlur = 0;
   c.textAlign = 'left';
-  c.fillStyle = can ? '#ffd54f' : '#7fa8c0';
+  c.fillStyle = can ? '#ffe082' : (n > 0.3 ? '#c5dbe8' : '#7fa8c0');
   c.font = 'bold 11px sans-serif';
   c.fillText('TĂNG TỐC DRONE (Lv ' + lv + '/' + C.SPEED_UPGRADE_CAP + ')', b.x + 10, b.y + 15);
   c.font = 'bold 10px sans-serif';
@@ -1637,6 +1653,7 @@ function drawSpeedButton(c) {
   c.fillText(line, b.x + 10, b.y + 29);
   c.restore();
 }
+
 
 
 
@@ -1671,15 +1688,19 @@ function drawDamageButton(c) {
   const lv = S.dmgLevel || 0;
   const maxed = lv >= C.DMG_UPGRADE_CAP;
   const can = !maxed && S.score >= dmgNeed();
+  const n = nightLevel();
   c.save();
-  c.fillStyle = can ? 'rgba(255,82,82,0.18)' : 'rgba(8,18,28,0.72)';
-  c.strokeStyle = can ? '#ff5252' : 'rgba(127,168,192,0.4)';
-  c.lineWidth = 1.5;
+  c.shadowColor = can ? '#ff5252' : '#7fb3d5';
+  c.shadowBlur = can ? 8 + 14 * n : 4 + 10 * n;
+  c.fillStyle = can ? 'rgba(255,82,82,' + (0.18 + 0.12 * n) + ')' : 'rgba(8,18,28,' + (0.72 + 0.2 * n) + ')';
+  c.strokeStyle = can ? '#ff5252' : 'rgba(150,190,215,' + (0.4 + 0.5 * n) + ')';
+  c.lineWidth = 1.5 + n;
   roundRect(c, b.x, b.y, b.w, b.h, 8);
   c.fill();
   c.stroke();
+  c.shadowBlur = 0;
   c.textAlign = 'left';
-  c.fillStyle = can ? '#ff8a80' : '#7fa8c0';
+  c.fillStyle = can ? '#ffab91' : (n > 0.3 ? '#c5dbe8' : '#7fa8c0');
   c.font = 'bold 11px sans-serif';
   c.fillText('TĂNG DAMAGE (Lv ' + lv + '/' + C.DMG_UPGRADE_CAP + ')', b.x + 10, b.y + 15);
   c.font = 'bold 10px sans-serif';
@@ -1687,6 +1708,7 @@ function drawDamageButton(c) {
   c.fillText(line, b.x + 10, b.y + 29);
   c.restore();
 }
+
 
 
 
@@ -2779,9 +2801,15 @@ function drawMissiles(c) {
 }
 
 function nightLevel() {
-  const p = (S.time % C.DAY_LENGTH) / C.DAY_LENGTH;
-  return 0.5 - 0.5 * Math.cos(2 * Math.PI * p);
+  // Chu kỳ DAY_LENGTH giây: nửa đầu là ngày, nửa sau là đêm, chuyển sắc DAY_FADE giây
+  const L = C.DAY_LENGTH, half = L / 2, f = C.DAY_FADE;
+  const t = S.time % L;
+  if (t < half - f) return 0;
+  if (t < half) return (t - (half - f)) / f;
+  if (t < L - f) return 1;
+  return 1 - (t - (L - f)) / f;
 }
+
 
 function drawShadows(c) {
   c.fillStyle = 'rgba(0,0,0,0.28)';
@@ -2996,11 +3024,11 @@ function draw() {
     ctx.fill();
   }
 
-  drawSpeedButton(ctx);
-  drawDamageButton(ctx);
   drawNightLayer(ctx);
   drawSmokeFire(ctx);
   drawMissiles(ctx);
+  drawSpeedButton(ctx);
+  drawDamageButton(ctx);
   drawDronePanel(ctx);
 
   if (S.bulletDodgeFlash > 0) {
